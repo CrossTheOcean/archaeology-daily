@@ -1,0 +1,228 @@
+#!/usr/bin/env python3
+"""Isolated regression tests for the repaired ArchaeologyDaily menubar app."""
+from __future__ import annotations
+
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import time
+
+ROOT = Path(__file__).resolve().parents[1]
+BINARY = Path(os.environ.get(
+    "ARCHAEOLOGY_TEST_BINARY",
+    str(ROOT / "menubar" / "build" / "考古日报.app" / "Contents" / "MacOS" / "ArchaeologyDaily"),
+))
+RUNTIME = ROOT / ".test-runtime" / "menubar"
+
+VALID = """# 考古学术资源日报 · 2099-12-31（周四）
+
+**监控窗口**：2099-12-29 至 2099-12-31，补录规则另附说明
+**上期日报**：archaeology_daily_report_20991230.md
+**本期收录**：3 条（智能考古 2 条、考古新闻 1 条）｜增量互证 1 条｜排除 1 条｜备查 1 条
+
+## 一、智能考古与重要论文
+
+### 1. 【2099-12-30】论文甲（头条·智能考古）
+
+- **来源**：作者甲，arXiv:2612.12345。
+- **原文链接**：https://arxiv.org/abs/2612.12345
+- **发表日期**：2099-12-30
+- **研究方法**：方法甲，解释甲。
+- **核心发现**：发现甲。
+- **为什么值得读**：价值甲。
+
+### 2. 【2099-12-29】论文乙（智能考古）
+
+- **来源**：作者乙，arXiv:2612.23456。
+- **原文链接**：https://arxiv.org/abs/2612.23456
+- **发表日期**：2099-12-29
+- **研究方法**：方法乙，解释乙。
+- **核心发现**：发现乙。
+- **为什么值得读**：价值乙。
+
+## 二、考古新闻与田野发现
+
+### 3. 【2099-12-31】新闻丙（考古新闻）
+
+- **来源**：机构丙。
+- **原文链接**：https://example.com/news-c
+- **发表日期**：2099-12-31
+- **内容要点**：内容丙。
+- **核心发现**：发现丙。
+- **为什么值得读**：价值丙。
+
+## 三、简讯
+
+1. 本期简讯一条，不应成为主卡。
+
+## 四、增量互证
+
+1. 增量互证一条。
+
+## 五、排除登记
+
+1. 排除一条。
+
+## 六、备查
+
+1. 备查一条。
+
+## 七、PDF 附件
+
+本期无。
+
+## 八、执行自检
+
+- [x] 三条主条已核对。
+"""
+
+EMPTY = """# 考古学术资源日报 · 2099-12-31（周四）
+
+**监控窗口**：2099-12-29 至 2099-12-31，补录规则另附说明
+**上期日报**：archaeology_daily_report_20991230.md
+**本期收录**：0 条（智能考古 0 条、考古新闻 0 条）｜增量互证 0 条｜排除 0 条｜备查 0 条
+
+今日无新增内容。
+
+## 一、智能考古与重要论文
+
+本期无。
+
+## 二、考古新闻与田野发现
+
+本期无。
+
+## 三、简讯
+
+本期无。
+
+## 四、增量互证
+
+本期无。
+
+## 五、排除登记
+
+本期无。
+
+## 六、备查
+
+本期无。
+
+## 七、PDF 附件
+
+本期无。
+
+## 八、执行自检
+
+- [x] 今日无新增内容。
+"""
+
+
+def run(home: Path, *args: str) -> subprocess.CompletedProcess:
+    env = dict(os.environ)
+    env["HOME"] = str(home)
+    env["ARCHAEOLOGY_SUPPORT"] = str(home / "Library/Application Support/考古日报")
+    return subprocess.run([str(BINARY), *args], env=env, text=True, capture_output=True, timeout=20)
+
+
+def prepare(case: str, text: str, extension: str = ".md") -> tuple[Path, Path]:
+    home = RUNTIME / case / "home"
+    report_dir = RUNTIME / case / "reports"
+    support = home / "Library/Application Support/考古日报"
+    support.mkdir(parents=True, exist_ok=True)
+    report_dir.mkdir(parents=True, exist_ok=True)
+    config = {
+        "reportDir": str(report_dir), "panelWidth": 372, "panelHeight": 620,
+        "panelX": 32, "panelTopInset": 28, "popoverWidth": 440,
+        "popoverHeight": 700, "pointsPerCard": 3, "pointsPerHeadlineCard": 3,
+    }
+    (support / "config.json").write_text(json.dumps(config))
+    path = report_dir / f"archaeology_daily_report_20991231{extension}"
+    path.write_text(text)
+    return home, path
+
+
+def dump(home: Path, path: Path) -> dict:
+    result = run(home, "--dump", str(path))
+    if result.returncode != 0:
+        raise AssertionError(f"dump failed {result.returncode}: {result.stderr}")
+    return json.loads(result.stdout)
+
+
+def main() -> None:
+    if not BINARY.is_file():
+        raise SystemExit(f"Missing isolated binary: {BINARY}")
+    if RUNTIME.exists():
+        shutil.rmtree(RUNTIME)
+    RUNTIME.mkdir(parents=True)
+    results = []
+
+    home, path = prepare("valid", VALID)
+    report = dump(home, path)
+    assert report["parseConfidence"] == "good", report["validationIssues"]
+    assert report["validationIssues"] == []
+    assert len(report["entries"]) == 3
+    assert report["entries"][0]["points"][0]["label"] == "研究方法"
+    assert report["entries"][0]["points"][1]["label"] == "核心发现"
+    assert report["entries"][0]["points"][2]["label"] == "为什么值得读"
+    results.append("valid-eight-sections")
+
+    home, path = prepare("valid-pending", VALID, ".pending")
+    report = dump(home, path)
+    assert report["fileDate"] == "20991231", report["fileDate"]
+    assert report["parseConfidence"] == "good"
+    results.append("pending-date")
+
+    home, path = prepare("empty", EMPTY)
+    report = dump(home, path)
+    assert report["parseConfidence"] == "empty", report["validationIssues"]
+    assert report["validationIssues"] == []
+    results.append("valid-empty")
+
+    rendered = run(home, "--render-popover")
+    assert "本期无新增收录" in rendered.stdout, rendered.stdout[-1000:]
+    assert "还没有找到任何一期日报" not in rendered.stdout
+    assert time.time() - path.stat().st_mtime < 60
+    results.append("fresh-empty-renders-immediately")
+
+    home, path = prepare("render", VALID)
+    rendered = run(home, "--render-popover").stdout
+    for label in ("研究方法", "核心发现", "内容要点", "为什么值得读"):
+        assert f"<b>{label}</b>：" in rendered, label
+    for value in ("价值甲", "价值乙", "价值丙"):
+        assert value in rendered, value
+    assert rendered.count("<article class=\"card") == 3
+    assert "1 条增量互证" in rendered and "1 条排除" in rendered and "1 条备查" in rendered
+    results.append("render-all-three-points-and-actual-fold-counts")
+
+    invalid = {
+        "bad-date": VALID.replace("2099-12-30", "2099-02-30"),
+        "missing-link": VALID.replace("https://arxiv.org/abs/2612.23456", "原文链接缺失"),
+        "http-link": VALID.replace("https://example.com/news-c", "http://example.com/news-c"),
+        "empty-point": VALID.replace("发现乙。", ""),
+        "count-mismatch": VALID.replace("**本期收录**：3 条", "**本期收录**：4 条"),
+        "sequence-break": VALID.replace("### 2.", "### 4."),
+        "brief-heading": VALID.replace("1. 本期简讯一条，不应成为主卡。", "### 4. 【2099-12-31】误放主卡（智能考古）"),
+        "fold-mismatch": VALID.replace("增量互证 1 条", "增量互证 2 条"),
+        "missing-section": VALID.replace("## 八、执行自检", "## 八、执行说明"),
+        "three-headlines": VALID.replace("（智能考古）", "（头条·智能考古）").replace("（考古新闻）", "（头条·考古新闻）"),
+    }
+    for name, text in invalid.items():
+        home, path = prepare(name, text)
+        report = dump(home, path)
+        assert report["parseConfidence"] == "partial", (name, report["parseConfidence"], report["validationIssues"])
+        assert report["validationIssues"], name
+        results.append(f"reject-{name}")
+
+    print(json.dumps({"status": "PASS", "tests": results, "count": len(results)}, ensure_ascii=False, indent=2))
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except Exception as error:
+        print(f"TEST FAILURE: {error}", file=sys.stderr)
+        raise

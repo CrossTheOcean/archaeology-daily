@@ -1,0 +1,40 @@
+# Machine-specific generated prompts and configuration
+local/
+.env
+.env.*
+!.env.example
+
+# Runtime outputs, never commit them
+.test-runtime/
+reports/
+papers/
+ingest/
+backups/
+*.pending
+publish-log.jsonl
+
+# Build outputs
+menubar/build/
+build/
+dist/
+*.app
+*.egg-info/
+
+# Python and editor caches
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.DS_Store
+
+# Credentials and private runtime data
+.credentials*
+credentials*.yaml
+credentials*.yml
+secrets*.json
+*.pem
+*.key
+*token*
+workbuddy.db*
+
+# Do not ignore the small synthetic PDF in examples/fixtures.

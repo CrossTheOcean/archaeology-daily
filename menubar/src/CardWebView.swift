@@ -87,6 +87,11 @@ final class CardWebView: NSView, WKNavigationDelegate, WKUIDelegate {
         Log.shared.error("WebView 预载失败：\(error.localizedDescription)")
     }
 
+    /// 把键盘焦点交给网页，方向键和空格滚动才跟手
+    func focus() {
+        window?.makeFirstResponder(webView)
+    }
+
     func clear() {
         requestedHTML = ""
         attempts = 0

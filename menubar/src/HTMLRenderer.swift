@@ -59,7 +59,6 @@ enum HTMLRenderer {
                 body += "</div>\n"
             } else {
                 body += cards(report: report, copy: copy, config: config, density: density)
-                body += foldLine(report: report, copy: copy)
             }
             body += footerLink(copy: copy)
         } else {
@@ -97,24 +96,27 @@ enum HTMLRenderer {
         }
         let short = ReportStore.shortDisplayDate(report.fileDate)
         let weekday = report.weekday.isEmpty ? "" : " \(report.weekday)"
-        let count = report.visibleEntries.count
         let title = short + weekday
 
+        // 顶栏只留日期范围：不显示条数，也不带补录说明
         var metaParts: [String] = []
-        if count > 0 { metaParts.append("收录 \(count) 条") }
-        if let window = report.monitorWindow {
-            let brief = window
-                .components(separatedBy: "（").first?
-                .components(separatedBy: "｜").first?
-                .components(separatedBy: "|").first ?? window
-            let trimmed = brief.trimmingCharacters(in: .whitespaces)
-            if !trimmed.isEmpty { metaParts.append(String(trimmed.prefix(28))) }
+        if let window = report.monitorWindow, let range = dateRange(in: window) {
+            metaParts.append(range)
         }
         let meta = metaParts.joined(separator: " · ")
 
         return "<header><div class=\"headtext\"><div class=\"headtitle\">\(escape(title))</div>"
             + (meta.isEmpty ? "" : "<div class=\"headmeta\">\(escape(meta))</div>")
             + "</div>\(buttons)</header>\n"
+    }
+
+    /// 从监控窗口里取「YYYY-MM-DD 至 YYYY-MM-DD」，取不到就返回 nil
+    private static func dateRange(in window: String) -> String? {
+        let pattern = "\\d{4}-\\d{1,2}-\\d{1,2}\\s*(?:至|到|~|～)\\s*\\d{4}-\\d{1,2}-\\d{1,2}"
+        guard let regex = try? NSRegularExpression(pattern: pattern),
+              let match = regex.firstMatch(in: window, range: NSRange(window.startIndex..., in: window)),
+              let range = Range(match.range, in: window) else { return nil }
+        return String(window[range]).replacingOccurrences(of: "\\s+", with: " ", options: .regularExpression)
     }
 
     private static func cards(report: Report, copy: Copy, config: Config, density: String) -> String {
@@ -179,18 +181,6 @@ enum HTMLRenderer {
         }
         html += "</article>\n"
         return html
-    }
-
-    private static func foldLine(report: Report, copy: Copy) -> String {
-        let inc = report.incremental.count
-        let exc = report.excluded.count
-        let wat = report.watch.count
-        var parts: [String] = []
-        if inc > 0 { parts.append("\(inc) 条增量互证") }
-        if exc > 0 { parts.append("\(exc) 条排除") }
-        if wat > 0 { parts.append("\(wat) 条备查") }
-        guard !parts.isEmpty else { return "" }
-        return "<div class=\"fold\">\(escape(copy.foldedPrefix)) \(escape(parts.joined(separator: " · ")))</div>\n"
     }
 
     private static func footerLink(copy: Copy) -> String {
@@ -345,7 +335,8 @@ enum HTMLRenderer {
 
     // MARK: - 转义
 
-    /// 来源压缩成「媒体名」，去掉括注、日期和并列来源
+    /// 来源压缩成「第一作者 等」或「媒体名」：去掉括注、期刊信息和日期。
+    /// 并列的作者或机构只留第一位，其余记作「等」，不再拦腰截断。
     static func shortSource(_ raw: String) -> String {
         var text = raw
         for separator in ["（", "(", "；", ";", "｜", "，", ",", " / ", "／"] {
@@ -357,7 +348,14 @@ enum HTMLRenderer {
             text.removeSubrange(range)
         }
         text = text.trimmingCharacters(in: .whitespaces)
-        return String(text.prefix(22))
+        // 书名号里的顿号是书名的一部分，不当作并列
+        var hasMore = false
+        if !text.contains("《"), let range = text.range(of: "、") {
+            text = String(text[..<range.lowerBound]).trimmingCharacters(in: .whitespaces)
+            hasMore = true
+        }
+        if text.count > 40 { text = String(text.prefix(39)) + "…" }
+        return hasMore ? text + " 等" : text
     }
 
     static func escape(_ text: String) -> String {

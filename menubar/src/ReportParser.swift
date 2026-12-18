@@ -504,6 +504,16 @@ enum ReportParser {
             if entry.points.filter({ contentLabels.contains($0.label) }).count < 3 {
                 issues.append("\(prefix)三项内容要点不完整")
             }
+            // 标为「新论文精读」的条目必须带五项精读：四项进要点，「方法」进 methodNote
+            if entry.tag?.contains("新论文精读") == true {
+                let deepLabels = Set(entry.points.map(\.label))
+                for needed in ["研究问题", "数据或材料", "关键结果", "局限"] where !deepLabels.contains(needed) {
+                    issues.append("\(prefix)标为新论文精读但缺少\(needed)")
+                }
+                if entry.methodNote?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty != false {
+                    issues.append("\(prefix)标为新论文精读但缺少方法")
+                }
+            }
         }
 
         if visible.isEmpty {

@@ -23,7 +23,7 @@ swiftc -O -wmo -swift-version 5 \
   -o "$BIN" \
   main.swift AppDelegate.swift Models.swift ReportParser.swift \
   ReportStore.swift StatusItemController.swift CardPanel.swift \
-  CardWebView.swift HTMLRenderer.swift UserPrefs.swift Log.swift \
+  CardWebView.swift PopoverController.swift HTMLRenderer.swift UserPrefs.swift Log.swift \
   LoginItem.swift ReaderWindow.swift
 
 echo "==> 部署资源"
@@ -33,8 +33,14 @@ if [ ! -f "$SUPPORT/theme.css" ]; then
 fi
 
 echo "==> ad-hoc 签名"
-# Documents 等目录可能自动附加 FinderInfo/fileprovider 元数据，codesign 会拒绝。
-# 只清理本次新构建的包，然后再签名；不影响源码或正式应用。
+# Documents 等目录由文件提供者（iCloud 等）管理，会在构建过程中反复写入
+# com.apple.FinderInfo / com.apple.fileprovider.fpfs#P 等元数据，导致 codesign 报
+# “resource fork, Finder information, or similar detritus not allowed”。
+# 必须在签名前一次性清掉这些属性，再立即签名；xattr -cr 单独清不掉它们。
+find "$APP" -name '.DS_Store' -delete 2>/dev/null || true
+find "$APP" -name '._*' -delete 2>/dev/null || true
+xattr -d com.apple.FinderInfo "$APP" 2>/dev/null || true
+xattr -d com.apple.fileprovider.fpfs#P "$APP" 2>/dev/null || true
 xattr -cr "$APP" 2>/dev/null || true
 codesign --force --sign - --timestamp=none "$APP"
 xattr -dr com.apple.quarantine "$APP" 2>/dev/null || true

@@ -195,8 +195,13 @@ def main() -> None:
     for value in ("价值甲", "价值乙", "价值丙"):
         assert value in rendered, value
     assert rendered.count("<article class=\"card") == 3
-    assert "1 条增量互证" in rendered and "1 条排除" in rendered and "1 条备查" in rendered
-    results.append("render-all-three-points-and-actual-fold-counts")
+    # 顶部只留日期范围，底部统计行不再生成，只留「打开完整日报」
+    assert '<div class="headmeta">2099-12-29 至 2099-12-31</div>' in rendered, "header should only show the date range"
+    assert "收录" not in rendered.split("<article")[0], "header must not show the entry count"
+    assert "补录规则" not in rendered, "header must not carry the backfill note"
+    assert "1 条增量互证" not in rendered and "1 条排除" not in rendered and "1 条备查" not in rendered, "stats fold must be gone"
+    assert rendered.count('<div class="fold">') == 1, "only the open-full-report fold remains"
+    results.append("render-three-points-date-range-header-no-stats-fold")
 
     invalid = {
         "bad-date": VALID.replace("2099-12-30", "2099-02-30"),
@@ -216,6 +221,53 @@ def main() -> None:
         assert report["parseConfidence"] == "partial", (name, report["parseConfidence"], report["validationIssues"])
         assert report["validationIssues"], name
         results.append(f"reject-{name}")
+
+    # 作者名：并列作者只留第一位加「等」，单作者完整，不拦腰截断
+    multi = VALID.replace("作者甲，arXiv:2612.12345。", "Katarzyna Kerneder-Gubała、Dorota Bienias，*Antiquity*。")
+    home, path = prepare("source-multi", multi)
+    rendered = run(home, "--render-popover").stdout
+    assert "Katarzyna Kerneder-Gubała 等" in rendered, "first author plus 等"
+    assert "Dorota Bienias" not in rendered.split("<div class=\"meta\"")[1].split("</div>")[0], "later authors dropped from the meta line"
+    results.append("source-first-author-with-etc")
+
+    single = VALID.replace("作者甲，arXiv:2612.12345。", "Marc Frincu，arXiv:2612.12345。")
+    home, path = prepare("source-single", single)
+    rendered = run(home, "--render-popover").stdout
+    assert "Marc Frincu" in rendered and "Marc Frincu 等" not in rendered, "single author stays whole, no 等"
+    results.append("source-single-author-intact")
+
+    # 新论文精读：标了标签就必须带齐四项精读要点和方法，否则拒绝发布
+    deep = VALID.replace("（智能考古）", "（新论文精读）")
+    home, path = prepare("deep-missing", deep)
+    report = dump(home, path)
+    assert report["parseConfidence"] == "partial", "精读缺项必须判 partial"
+    assert any("新论文精读" in issue for issue in report["validationIssues"]), report["validationIssues"]
+    results.append("reject-deep-read-missing-fields")
+
+    deep_lines = deep.split("\n")
+    # 五项要插到第 2 条（新论文精读）的三项要点之后、「## 二、」区标题之前
+    section_two = next(i for i, l in enumerate(deep_lines) if l.startswith("## 二、"))
+    anchor = section_two - 1
+    while deep_lines[anchor].strip() == "":
+        anchor -= 1
+    assert deep_lines[anchor].startswith("- **为什么值得读**"), deep_lines[anchor]
+    five = [
+        "- **研究问题**：要回答的问题乙。",
+        "- **数据或材料**：数据乙。",
+        "- **方法**：方法乙。",
+        "- **关键结果**：结果乙。",
+        "- **局限**：局限乙。",
+    ]
+    deep_full = "\n".join(deep_lines[:anchor + 1] + five + deep_lines[anchor + 1:])
+    home, path = prepare("deep-full", deep_full)
+    report = dump(home, path)
+    assert report["parseConfidence"] == "good", report["validationIssues"]
+    tagged = [e for e in report["entries"] if e["index"] == 2][0]
+    assert tagged["tag"] == "新论文精读"
+    labels = [p["label"] for p in tagged["points"]]
+    for needed in ("研究问题", "数据或材料", "关键结果", "局限"):
+        assert needed in labels, labels
+    results.append("accept-deep-read-complete")
 
     print(json.dumps({"status": "PASS", "tests": results, "count": len(results)}, ensure_ascii=False, indent=2))
 

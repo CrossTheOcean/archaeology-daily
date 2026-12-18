@@ -8,10 +8,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var panel: CardPanelController?
     /// 阅读窗口。菜单栏图标被挤到刘海外，Dock 图标是主入口。
     private var reader: ReaderWindowController?
+    /// 菜单栏弹窗。懒创建：第一次点图标时才建
+    private var popover: PopoverController?
     private var status: StatusItemController!
     var selfTest = false
     var toggleTest = false
     var readerTest = false
+    var popoverTest = false
 
     func applicationWillFinishLaunching(_ notification: Notification) {
         installMainMenu()
@@ -40,8 +43,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             Log.shared.info("桌面面板默认关闭，不创建面板与 WebView")
         }
 
-        // 启动就把阅读窗口打开。碰任何别的 App 会自动收起，所以不挡事。
-        openReader()
+        // 弹窗自检：启动后自动弹出一次，用来核对真实弹窗的显示
+        if popoverTest {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
+                guard let self, let button = self.status.button else { return }
+                self.togglePopover(from: button)
+            }
+        }
 
         NotificationCenter.default.addObserver(
             forName: NSApplication.didChangeScreenParametersNotification,
@@ -257,6 +265,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func wireUp() {
         status.onCommand = { [weak self] command in self?.handle(command) }
         status.onOpenReader = { [weak self] in self?.openReader() }
+        status.onTogglePopover = { [weak self] button in self?.togglePopover(from: button) }
         status.onRefresh = { [weak self] in self?.store.reload(force: true) }
         status.onTogglePanel = { [weak self] in self?.togglePanel() }
         status.onReveal = { [weak self] in self?.revealInFinder() }
@@ -313,11 +322,36 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                       history: history,
                       isPreviewing: store.isPreviewing)
         panel?.apply(state: state, copy: copy)   // 面板没建就是空操作，不能在这里创建
+        popover?.apply(state: state, copy: copy)  // 弹窗没建也是空操作
         reader?.applyIfOpen(state: state, copy: copy, config: config)
         updateDockBadge(state)
     }
 
     // MARK: - 动作
+
+    private func togglePopover(from button: NSStatusBarButton) {
+        let controller = ensurePopover()
+        if controller.isShown {
+            controller.close()
+            return
+        }
+        if let report = store.state.report {
+            Prefs.shared.markSeen(report.fileDate)
+        }
+        controller.apply(state: store.state, copy: Prefs.shared.copy)
+        controller.show(relativeTo: button)
+        render(store.state)   // 已读状态变了，菜单栏圆点要跟着灭
+    }
+
+    @discardableResult
+    private func ensurePopover() -> PopoverController {
+        if let existing = popover { return existing }
+        let controller = PopoverController(config: Prefs.shared.config)
+        controller.onCommand = { [weak self] command in self?.handle(command) }
+        controller.onExternalOpen = { url in NSWorkspace.shared.open(url) }
+        popover = controller
+        return controller
+    }
 
     private func togglePanel() {
         // 已经显示 → 关掉，但不销毁，下次打开复用

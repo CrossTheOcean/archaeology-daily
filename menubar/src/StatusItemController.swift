@@ -12,6 +12,7 @@ final class StatusItemController: NSObject {
 
     var onCommand: ((String) -> Void)?
     var onOpenReader: (() -> Void)?
+    var onTogglePopover: ((NSStatusBarButton) -> Void)?
     var onTogglePanel: (() -> Void)?
     var onRefresh: (() -> Void)?
     var onHistoryPick: ((FileInfo) -> Void)?
@@ -39,6 +40,9 @@ final class StatusItemController: NSObject {
         }
         statusItem.autosaveName = "com.crosstheocean.archaeologydaily.status"
     }
+
+    /// 弹窗要挂在菜单栏按钮上
+    var button: NSStatusBarButton? { statusItem.button }
 
     // MARK: - 更新
 
@@ -184,8 +188,7 @@ final class StatusItemController: NSObject {
         if isRight {
             showMenu()
         } else {
-            // 阅读界面是独立窗口，菜单栏图标在不在都不影响打开
-            onOpenReader?()
+            onTogglePopover?(sender)
         }
     }
 
@@ -218,6 +221,10 @@ final class StatusItemController: NSObject {
         let open = NSMenuItem(title: copy.menuOpenFull, action: #selector(menuOpenReport), keyEquivalent: "o")
         open.target = self
         menu.addItem(open)
+
+        let reader = NSMenuItem(title: "在阅读窗口打开", action: #selector(menuOpenReader), keyEquivalent: "")
+        reader.target = self
+        menu.addItem(reader)
 
         let reveal = NSMenuItem(title: copy.menuRevealInFinder, action: #selector(menuReveal), keyEquivalent: "")
         reveal.target = self
@@ -289,6 +296,10 @@ final class StatusItemController: NSObject {
 
     @objc private func menuToggleLoginItem() {
         onToggleLoginItem?()
+    }
+
+    @objc private func menuOpenReader() {
+        onOpenReader?()
     }
 
     @objc private func menuOpenReport() {

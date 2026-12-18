@@ -93,11 +93,12 @@ if arguments.contains("--menubar-map") {
 let selfTest = arguments.contains("--selftest")
 let toggleTest = arguments.contains("--toggle-test")
 let readerTest = arguments.contains("--reader-test")
+let popoverTest = arguments.contains("--popover-test")
 let bundleIdentifier = "com.crosstheocean.archaeologydaily"
 let myPID = ProcessInfo.processInfo.processIdentifier
 let siblings = NSRunningApplication.runningApplications(withBundleIdentifier: bundleIdentifier)
     .filter { $0.processIdentifier != myPID }
-if !siblings.isEmpty && !selfTest && !toggleTest && !readerTest {
+if !siblings.isEmpty && !selfTest && !toggleTest && !readerTest && !popoverTest {
     Log.shared.info("已有实例运行（pid \(siblings.map { $0.processIdentifier })），本次退出")
     exit(0)
 }
@@ -107,6 +108,7 @@ let delegate = AppDelegate()
 delegate.selfTest = selfTest
 delegate.toggleTest = toggleTest
 delegate.readerTest = readerTest
+delegate.popoverTest = popoverTest
 application.delegate = delegate
 // 保持现有菜单栏应用形态；本次修复不同时切换 Dock/阅读窗口交互。
 let policySet = application.setActivationPolicy(.accessory)

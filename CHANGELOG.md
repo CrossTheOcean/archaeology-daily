@@ -1,5 +1,10 @@
 # 变更记录
 
+## 0.2.1 — 2026-12-19
+
+- 顶栏弹窗固定深色：`WKWebView.overrideUserInterfaceStyle = .dark`，并在渲染的 HTML 注入 `color-scheme: dark`，系统切到浅色时弹窗仍使用定稿的深色液态玻璃，不再变成白底。
+- 新增测试 `render-forces-dark-color-scheme`，断言渲染结果包含深色声明。
+
 ## 0.2.0 — 2026-12-19
 
 - 顶栏恢复菜单栏弹窗：左键点图标弹出卡片页，右键菜单保留「在阅读窗口打开」。新增 `PopoverController.swift` 与 `--popover-test` 自检入口。

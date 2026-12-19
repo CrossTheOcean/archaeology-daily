@@ -15,6 +15,11 @@ final class CardWebView: NSView, WKNavigationDelegate, WKUIDelegate {
         configuration.suppressesIncrementalRendering = false
         configuration.defaultWebpagePreferences.allowsContentJavaScript = false
         webView = WKWebView(frame: .zero, configuration: configuration)
+        // 顶栏固定深色：无论系统是深是浅，弹窗都用定稿的深色液态玻璃。
+        // 与 HTML 里的 color-scheme: dark 一起，让 prefers-color-scheme: light 不生效。
+        if #available(macOS 10.14, *) {
+            webView.appearance = NSAppearance(named: .darkAqua)
+        }
         super.init(frame: frameRect)
         setup()
     }

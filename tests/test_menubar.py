@@ -203,6 +203,11 @@ def main() -> None:
     assert rendered.count('<div class="fold">') == 1, "only the open-full-report fold remains"
     results.append("render-three-points-date-range-header-no-stats-fold")
 
+    # 顶栏固定深色：渲染出的 HTML 必须声明 color-scheme: dark，浅色媒体查询不生效
+    assert '<meta name="color-scheme" content="dark">' in rendered, "missing dark color-scheme meta"
+    assert "color-scheme: dark" in rendered, "missing :root color-scheme dark rule"
+    results.append("render-forces-dark-color-scheme")
+
     invalid = {
         "bad-date": VALID.replace("2099-12-30", "2099-02-30"),
         "missing-link": VALID.replace("https://arxiv.org/abs/2612.23456", "原文链接缺失"),

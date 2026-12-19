@@ -70,7 +70,9 @@ enum HTMLRenderer {
         <html lang="zh-CN">
         <head>
         <meta charset="utf-8">
+        <meta name="color-scheme" content="dark">
         <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:;">
+        <style>:root { color-scheme: dark; }</style>
         <style>\(css)</style>
         </head>
         <body class="density-\(density)">

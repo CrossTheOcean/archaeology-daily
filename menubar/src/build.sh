@@ -37,13 +37,26 @@ echo "==> ad-hoc 签名"
 # com.apple.FinderInfo / com.apple.fileprovider.fpfs#P 等元数据，导致 codesign 报
 # “resource fork, Finder information, or similar detritus not allowed”。
 # 必须在签名前一次性清掉这些属性，再立即签名；xattr -cr 单独清不掉它们。
-find "$APP" -name '.DS_Store' -delete 2>/dev/null || true
-find "$APP" -name '._*' -delete 2>/dev/null || true
-xattr -d com.apple.FinderInfo "$APP" 2>/dev/null || true
-xattr -d com.apple.fileprovider.fpfs#P "$APP" 2>/dev/null || true
-xattr -cr "$APP" 2>/dev/null || true
-codesign --force --sign - --timestamp=none "$APP"
-xattr -dr com.apple.quarantine "$APP" 2>/dev/null || true
+# 这些属性可能在签名后又被写回，因此清理+签名+校验做成一个可重试的原子步骤。
+sign_bundle() {
+  find "$APP" -name '.DS_Store' -delete 2>/dev/null || true
+  find "$APP" -name '._*' -delete 2>/dev/null || true
+  xattr -d com.apple.FinderInfo "$APP" 2>/dev/null || true
+  xattr -d com.apple.fileprovider.fpfs#P "$APP" 2>/dev/null || true
+  xattr -cr "$APP" 2>/dev/null || true
+  codesign --force --sign - --timestamp=none "$APP" >/dev/null 2>&1
+  xattr -dr com.apple.quarantine "$APP" 2>/dev/null || true
+  codesign --verify --deep --strict "$APP" >/dev/null 2>&1
+}
+signed=0
+for attempt in 1 2 3 4 5; do
+  if sign_bundle; then signed=1; break; fi
+  sleep 0.3
+done
+if [ "$signed" != 1 ]; then
+  echo "签名/校验失败：文件提供者元数据反复出现，请把构建产物放到非 iCloud 目录（如 /tmp）重试。" >&2
+  exit 1
+fi
 
 echo "==> 校验"
 codesign --verify --deep --strict "$APP"

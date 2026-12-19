@@ -109,6 +109,7 @@ struct Copy {
     var emptyTitle: String
     var waitingBanner: String
     var staleBanner: String
+    var generatingBanner: String
     var noneAvailable: String
     var parseFailed: String
     var openFull: String
@@ -138,6 +139,7 @@ struct Copy {
         Copy(emptyTitle: "暂无日报",
              waitingBanner: "今天（{today}）的日报还没生成 · 已等待 {wait} · 以下是最近一期 {last}",
              staleBanner: "今日尚未生成 · 最近一期 {last}，已隔 {days} 天",
+             generatingBanner: "今日生成中 · 最近一期 {last}",
              noneAvailable: "今日尚未生成 · 也没有找到可用的最近一期",
              parseFailed: "日报格式解析失败，已保留上一次内容",
              openFull: "打开完整日报",

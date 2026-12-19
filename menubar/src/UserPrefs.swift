@@ -71,6 +71,7 @@ final class Prefs {
         return Copy(emptyTitle: pick("emptyTitle", fallback.emptyTitle),
                     waitingBanner: pick("waitingBanner", fallback.waitingBanner),
                     staleBanner: pick("staleBanner", fallback.staleBanner),
+                    generatingBanner: pick("generatingBanner", fallback.generatingBanner),
                     noneAvailable: pick("noneAvailable", fallback.noneAvailable),
                     parseFailed: pick("parseFailed", fallback.parseFailed),
                     openFull: pick("openFull", fallback.openFull),

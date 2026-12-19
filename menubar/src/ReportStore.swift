@@ -4,6 +4,8 @@ import Foundation
 enum StoreState {
     case today(Report)
     case stale(Report, daysBehind: Int)
+    /// 今天还没有正式日报，但任务正在生成：展示最近一期并提示「生成中」
+    case generating(Report, daysBehind: Int)
     case preview(Report)
     case none(waitingMinutes: Int?)
     case failed(String)
@@ -12,6 +14,7 @@ enum StoreState {
         switch self {
         case .today(let r): return r
         case .stale(let r, _): return r
+        case .generating(let r, _): return r
         case .preview(let r): return r
         default: return nil
         }
@@ -152,9 +155,40 @@ final class ReportStore {
         if info.date == today {
             publish(.today(report))
         } else {
-            let behind = ReportStore.daysBetween(info.date, today)
-            publish(.stale(report, daysBehind: max(behind, 1)))
+            let behind = max(ReportStore.daysBetween(info.date, today), 1)
+            // 没有今日正式日报时，看任务是否正在生成：有新鲜的生成中标记就提示「生成中」
+            if isGenerating(today: today) {
+                publish(.generating(report, daysBehind: behind))
+            } else {
+                publish(.stale(report, daysBehind: behind))
+            }
         }
+    }
+
+    // MARK: - 生成中标记
+
+    /// DSH 任务在开始/结束时写 `index/dsh-runs/YYYYMMDD-status.json`。
+    /// 这里只认「今天、状态是生成中、且很新」的标记，过期或已完成都不算。
+    func isGenerating(today: String, now: Date = Date()) -> Bool {
+        let archive = (reportDir as NSString).deletingLastPathComponent
+        let path = archive + "/index/dsh-runs/" + today + "-status.json"
+        guard let data = try? Data(contentsOf: URL(fileURLWithPath: path)),
+              let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return false }
+        let status = (obj["status"] as? String ?? obj["state"] as? String ?? "").lowercased()
+        let stage = (obj["stage"] as? String ?? "").lowercased()
+        // 进行中：status 是生成中，或 stage 处于采集/编辑阶段
+        let activeStatus = ["generating", "running", "in_progress", "started", "collecting", "editing"]
+        let activeStage = ["collector_running", "editor_running", "collecting", "editing", "validating", "publishing"]
+        let inProgress = activeStatus.contains(status) || activeStage.contains(stage)
+        guard inProgress else { return false }
+        // 已发布、已结束或失败一律不算生成中
+        if let published = obj["published"] as? Bool, published { return false }
+        if ["done", "failed", "finished", "completed"].contains(status) { return false }
+        if let finished = obj["finishedAt"] as? String, !finished.isEmpty { return false }
+        // 新鲜度：用文件修改时间，避免解析各种时间格式。超过 6 小时视为过期。
+        guard let attrs = try? FileManager.default.attributesOfItem(atPath: path),
+              let mtime = (attrs[FileAttributeKey.modificationDate] as? Date) else { return false }
+        return now.timeIntervalSince(mtime) < 6 * 3600
     }
 
     // MARK: - 往期预览

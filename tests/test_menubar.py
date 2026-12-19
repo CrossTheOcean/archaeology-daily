@@ -208,6 +208,47 @@ def main() -> None:
     assert "color-scheme: dark" in rendered, "missing :root color-scheme dark rule"
     results.append("render-forces-dark-color-scheme")
 
+    # 每张卡都有粉紫渐变描边和厚玻璃边（不只头条）
+    assert ".card::before" in rendered and ".card::after" in rendered, "every card needs gradient rim + glass edge"
+    results.append("all-cards-have-gradient-rim")
+
+    # 生成中三态：有今日正式日报→正常；无日报但有新鲜生成中标记→「今日生成中」；无有效标记→「今日尚未生成」
+    # 构造一份“昨天”的日报 + 一个生成中状态文件，看顶栏横幅是否变成生成中
+    import time as _time
+    home, path = prepare("generating", VALID)
+    archive = path.parent.parent  # reports/ 的上一级即资料库根
+    runs = archive / "index" / "dsh-runs"
+    runs.mkdir(parents=True, exist_ok=True)
+    today = _time.strftime("%Y%m%d")
+    (runs / f"{today}-status.json").write_text(json.dumps({
+        "status": "generating", "stage": "editor_running", "published": False,
+        "startedAt": _time.strftime("%Y-%m-%dT%H:%M:%S"),
+    }))
+    # 把日报文件名改成“昨天”，制造“今天还没有正式日报”的局面
+    import datetime as _dt
+    yesterday = (_dt.date.today() - _dt.timedelta(days=1)).strftime("%Y%m%d")
+    stale = path.with_name(f"archaeology_daily_report_{yesterday}.md")
+    path.rename(stale)
+    rendered = run(home, "--render-popover").stdout
+    assert "今日生成中" in rendered, "fresh generating marker should show 生成中"
+    assert "今日尚未生成" not in rendered, "must not say 尚未生成 while generating"
+    results.append("generating-marker-shows-generating")
+
+    # 标记过期（>6h）后回到「尚未生成」
+    old = _time.time() - 7 * 3600
+    os.utime(runs / f"{today}-status.json", (old, old))
+    rendered = run(home, "--render-popover").stdout
+    assert "今日尚未生成" in rendered, "stale marker should fall back to 尚未生成"
+    results.append("stale-marker-falls-back")
+
+    # 已发布标记不再显示生成中
+    (runs / f"{today}-status.json").write_text(json.dumps({"status": "done", "published": True}))
+    now = _time.time()
+    os.utime(runs / f"{today}-status.json", (now, now))
+    rendered = run(home, "--render-popover").stdout
+    assert "今日尚未生成" in rendered and "今日生成中" not in rendered, "published marker must not show 生成中"
+    results.append("published-marker-not-generating")
+
     invalid = {
         "bad-date": VALID.replace("2099-12-30", "2099-02-30"),
         "missing-link": VALID.replace("https://arxiv.org/abs/2612.23456", "原文链接缺失"),

@@ -228,6 +228,11 @@ enum HTMLRenderer {
             let count = report.visibleEntries.count
             return BarSpec(dot: false, lead: "\(copy.barStalePrefix) \(date)", leadTone: "dim",
                            tail: count > 0 ? "\(count) \(copy.barUnit)" : "", tailTone: "")
+        case .generating(let report, _):
+            let date = ReportStore.shortDisplayDate(report.fileDate)
+            let count = report.visibleEntries.count
+            return BarSpec(dot: false, lead: "生成中 · 最近 \(date)", leadTone: "dim",
+                           tail: count > 0 ? "\(count) \(copy.barUnit)" : "", tailTone: "")
         case .preview(let report):
             let date = ReportStore.shortDisplayDate(report.fileDate)
             let count = report.visibleEntries.count
@@ -311,6 +316,9 @@ enum HTMLRenderer {
             return copy.staleBanner
                 .replacingOccurrences(of: "{last}", with: ReportStore.shortDisplayDate(report.fileDate))
                 .replacingOccurrences(of: "{days}", with: "\(days)")
+        case .generating(let report, _):
+            return copy.generatingBanner
+                .replacingOccurrences(of: "{last}", with: ReportStore.shortDisplayDate(report.fileDate))
         case .preview(let report):
             return "正在查看往期 \(ReportStore.shortDisplayDate(report.fileDate))，右键菜单可回到最新"
         case .none(let waiting):

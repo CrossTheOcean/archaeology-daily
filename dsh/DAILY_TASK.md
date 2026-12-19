@@ -13,10 +13,15 @@
 1. 先用 bash 读取系统日期并创建当天需要的目录：
    - 成品目录：`reports/`
    - 候选：`ingest/YYYYMMDD_candidates.json`
-   - arXiv 原始检索：`index/arxiv_monitor/`
+   -  arXiv 原始检索：`index/arxiv_monitor/`
    - 开放 PDF：`papers/`
    - 统一去重表：`index/seen_ids.txt`
    - 运行状态：`index/dsh-runs/YYYYMMDD-status.json`
+
+   **任务一开始就先写状态文件**，让顶栏能显示「今日生成中」：
+   - 立即写入 `index/dsh-runs/YYYYMMDD-status.json`，至少含 `"status": "generating"`、`"startedAt"`（ISO 时间）、`"stage": "collector_running"`、`"published": false`。
+   - 进入编辑阶段时把 `stage` 改为 `editor_running` 并更新文件（保持 `status` 为 `generating`）。
+   - 顶栏据 `status=generating` + 文件在 6 小时内更新判定「生成中」；超过 6 小时未更新视为过期，回到「尚未生成」。
 2. 读取并保留截至当天的最近 7 份正式日报清单。当天已有旧正式稿时允许后续 `--replace`，工具会先备份。
 3. 启动独立采集子代理，必须明确指定路由：
    - `provider: deepseek-official`
@@ -43,7 +48,10 @@
    - `index/publish-log.jsonl` 最新事件指向当天正式文件，哈希与正式文件一致。
    - `index/seen_ids.txt` 保留旧编号，只新增正文主条或简讯中实际收录的 arXiv ID。
    - `{{SUPPORT_DIR}}/cache/latest.json` 的 `sourcePath` 指向当天正式日报、`parseConfidence` 为 good 或 empty。顶栏监听目录后通常数秒内刷新；可等待最多 90 秒。
-8. 用 bash 写 `index/dsh-runs/YYYYMMDD-status.json`，至少记录：date、runBy=`dsh`、collectorProvider/model/effort、editorProvider/model/effort、collectorFinished、editorFinished、validationOk、published、finalPath、reportSha256、entryCount、pdfCount、seenCount、failures。失败也要写，且 `published=false`。
+8. 结束时用 bash 写 `index/dsh-runs/YYYYMMDD-status.json`，至少记录：date、runBy=`dsh`、collectorProvider/model/effort、editorProvider/model/effort、collectorFinished、editorFinished、validationOk、published、finalPath、reportSha256、entryCount、pdfCount、seenCount、failures。
+   - 成功发布：`"status": "done"`、`"published": true`、写 `finishedAt`。
+   - 失败：`"status": "failed"`、`"published": false`、写 `finishedAt` 与失败原因。
+   - 结束状态（done/failed）或 `published=true` 后，顶栏不再显示「生成中」。失败也要写，且 `published=false`。
 9. 最终回复给触发会话：时间、采集与编辑是否完成、验证结果、是否正式发布、日报和附件数量、seen 变化、失败来源；不得把未完成写成成功。
 
 ## 二、边界

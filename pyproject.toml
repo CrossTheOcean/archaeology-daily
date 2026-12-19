@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "archaeology-daily"
-version = "0.2.1"
+version = "0.2.2"
 description = "Deterministic publishing and DSH orchestration for an archaeology daily report"
 readme = "README.md"
 requires-python = ">=3.11"

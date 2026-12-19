@@ -4,6 +4,7 @@
 :root {
   --bg: #101014; --body: #C6C6CE; --title: #EDEDF1; --dim: #8E8E98;
   --accent: #B887EC; --label: #D6D6DC; --link: #9DB8E8;
+  --hover: #E8B4D9;
   --tag-fg: #9A9AA3; --tag-bg: rgba(255,255,255,.055);
   --head-tag-line: rgba(184,135,236,.24); --line: rgba(255,255,255,.075); --radius: 14px;
   --warn-bg: rgba(184,135,236,.10); --warn-fg: #C9B0E6;
@@ -23,6 +24,7 @@
   :root {
   --bg: #F7F7F8; --body: #3F3F46; --title: #171717; --dim: #71717A;
   --accent: #7C26AD; --label: #27272A; --link: #1D4ED8;
+  --hover: #A2166A;
   --tag-fg: #52525B; --tag-bg: rgba(23,23,23,.05);
   --head-tag-line: rgba(124,38,173,.30); --line: rgba(23,23,23,.10); --radius: 14px;
   --warn-bg: rgba(124,38,173,.08); --warn-fg: #6B21A8;
@@ -109,17 +111,18 @@ header::before {
   -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
   -webkit-mask-composite: xor; mask-composite: exclude;
 }
-.card.headline { background-color: var(--head-bg); padding: 19px 20px 20px; }
-/* 头条卡：一圈更厚、更亮的玻璃边 */
-.card.headline::before {
+/* 每张卡都有一圈更厚的玻璃边（不只头条） */
+.card::before {
   content: ""; position: absolute; inset: 0; border-radius: inherit; padding: 6px; pointer-events: none;
   background: linear-gradient(160deg, var(--edge-1), var(--edge-2) 45%, var(--edge-3));
   -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
   -webkit-mask-composite: xor; mask-composite: exclude;
 }
-.card.headline::after {
+/* 每张卡都有粉紫渐变描边：上缘粉、往下渐紫，保持护眼可读 */
+.card::after {
   background: linear-gradient(180deg, var(--head-rim-1), var(--head-rim-2) 34%, var(--head-rim-3));
 }
+.card.headline { background-color: var(--head-bg); padding: 19px 20px 20px; }
 .cardtop { display: flex; align-items: center; gap: 9px; margin-bottom: 7px; }
 .idx { font-size: 15px; font-weight: 600; color: var(--accent); font-variant-numeric: tabular-nums; letter-spacing: .06em; flex: none; }
 .tag { font-size: 14px; line-height: 1.7; color: var(--tag-fg); background: var(--tag-bg); border-radius: 7px; padding: 0 8px; flex: none; }
@@ -127,7 +130,7 @@ header::before {
 h2 { font-size: 20px; line-height: 1.5; margin: 0 0 7px; color: var(--title); font-weight: 600; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .card.headline h2 { font-size: 23px; -webkit-line-clamp: 4; }
 h2 a { color: inherit; text-decoration: none; }
-h2 a:hover { color: var(--accent); }
+h2 a:hover { color: var(--hover); }
 .meta { font-size: 14.5px; color: var(--dim); margin-bottom: 9px; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .lead { font-size: 18px; line-height: 1.65; margin: 0 0 8px; display: -webkit-box; -webkit-line-clamp: 7; -webkit-box-orient: vertical; overflow: hidden; }
 .lead.wide { -webkit-line-clamp: 9; }

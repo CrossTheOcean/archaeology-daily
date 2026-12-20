@@ -97,7 +97,7 @@ archaeology-daily --help
 
 ## 发布到 GitHub
 
-第一次公开前请阅读 [docs/GITHUB.md](docs/GITHUB.md)：建议先建**私有仓库**，检查提交和 CI，确认没有敏感内容后再公开。`LICENSE` 暂用 MIT，发布前请确认适合你；历史论文的版权不因本项目使用 MIT 而改变。
+第一次公开前请阅读 [docs/GITHUB.md](docs/GITHUB.md)：建议先建**私有仓库**，检查提交和 CI，确认没有敏感内容后再公开。本仓库原创代码与文档采用 [MITNC-1.0（MIT + NO CLAUDE）](LICENSE)；历史论文、第三方材料及其许可证不受影响。已发布版本此前授予的许可继续依其原条款有效。
 
 ## 测试边界
 

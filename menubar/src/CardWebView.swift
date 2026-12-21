@@ -113,7 +113,19 @@ final class CardWebView: NSView, WKNavigationDelegate, WKUIDelegate {
             return (path.isEmpty || path == "/") ? host : host + path
         }
         let path = url.path
-        return path.hasPrefix("/") ? String(path.dropFirst()) : path
+        if !path.isEmpty {
+            return path.hasPrefix("/") ? String(path.dropFirst()) : path
+        }
+        // Older Foundation versions parse app:collapse as an opaque URL with
+        // an empty host/path. Keep the command instead of dispatching "".
+        let opaque = (url as NSURL).resourceSpecifier ?? ""
+        let command = opaque
+            .split(whereSeparator: { $0 == "?" || $0 == "#" })
+            .first
+            .map(String.init)?
+            .trimmingCharacters(in: CharacterSet(charactersIn: "/")) ?? ""
+        guard !command.isEmpty else { return nil }
+        return command.removingPercentEncoding ?? command
     }
 
     func webView(_ webView: WKWebView,

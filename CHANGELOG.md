@@ -5,6 +5,7 @@
 - 合入 T3 弹窗三态按钮样式（`HTMLRenderer.pdfLinkCSS`）：本地 PDF 显示淡蓝玻璃胶囊 + `PDF` 徽标，论文网页回退显示弱化色 + 点状下划线，新闻网页保持普通链接色，不可用态弱化且无下划线。
 - 徽标与胶囊全部通过 `::before` 伪元素与 CSS 变量实现，HTML 标记与 T1 逻辑零改动；按钮垂直居中（普通卡 17px、头条卡 19px），`.cardtop` 按实测宽度预留 `--pdf-reserve` 防止标签与按钮重叠，≤360px 隐藏徽标。
 - 保持 Fishball 裁决：tooltip 沿用原生 `title`，按钮维持卡片 hover 显现（不改 `theme.css`）。
+- 发布兼容修复：旧版 Foundation 将 `app:collapse` 等无 host 内部 URL 解析为空 path 时，从 `resourceSpecifier` 回退取得命令名，避免 macOS 15 CI/运行中命令丢失。
 
 ## 0.3.0 — 2026-12-20
 

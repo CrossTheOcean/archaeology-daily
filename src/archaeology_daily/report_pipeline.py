@@ -25,6 +25,7 @@ except ImportError:
     from paths import DEFAULT_ARCHIVE, default_parser
 
 ID_RE = re.compile(r"(?<![\w.])(\d{2}(?:0[1-9]|1[0-2])\.\d{5})(?:v\d+)?(?!\d)", re.I)
+PDF_FIELD_RE = re.compile(r"^\s*[-*+]\s+(?:\*\*(本地\s*PDF|本地附件)\*\*|(本地\s*PDF|本地附件))\s*[：:]?\s*(.*?)\s*$", re.M | re.I)
 
 
 def sha256(path: Path) -> str:
@@ -90,6 +91,56 @@ def validate_attachments(text: str, archive: Path) -> dict:
     return {"files": files, "count": len(names), "errors": errors}
 
 
+def is_safe_pdf_basename(name: str) -> bool:
+    return (
+        bool(name)
+        and len(name) <= 255
+        and name not in {".", ".."}
+        and not name.startswith("~")
+        and "/" not in name
+        and "\\" not in name
+        and "\x00" not in name
+        and Path(name).suffix.lower() == ".pdf"
+    )
+
+
+def check_real_pdf(path: Path, papers_root: Path | None = None) -> str | None:
+    try:
+        if not path.is_file():
+            return "文件不存在"
+        if papers_root is not None:
+            root = papers_root.resolve(strict=True)
+            resolved = path.resolve(strict=True)
+            if root not in resolved.parents:
+                return "软链接逃逸出 papers/ 目录"
+        if path.stat().st_size <= 5:
+            return "文件为空或过小"
+        with path.open("rb") as handle:
+            if handle.read(5) != b"%PDF-":
+                return "不是有效 PDF 文件头"
+    except OSError as error:
+        return str(error)
+    return None
+
+
+def validate_declared_local_pdfs(text: str, archive: Path) -> list[str]:
+    errors = []
+    main_text = text.split("## 三、", 1)[0]
+    listed = set(re.findall(r"`([^`\n]+?\.pdf)`", attachment_section(text), re.I))
+    for match in PDF_FIELD_RE.finditer(main_text):
+        raw_value = match.group(3) or ""
+        name = re.sub(r"[`*]", "", raw_value).strip()
+        if not is_safe_pdf_basename(name):
+            errors.append(f"主条 本地PDF 不是安全的 papers/ 纯文件名：{raw_value!r}")
+            continue
+        if name not in listed:
+            errors.append(f"主条 本地PDF `{name}` 未在第七区 PDF 附件清单中列出")
+        problem = check_real_pdf(archive / "papers" / name, archive / "papers")
+        if problem:
+            errors.append(f"主条 本地PDF `{name}`: {problem}")
+    return errors
+
+
 def validate(pending: Path, parser: Path, archive: Path, expected_date: str | None) -> dict:
     errors = []
     if not pending.is_file():
@@ -123,6 +174,7 @@ def validate(pending: Path, parser: Path, archive: Path, expected_date: str | No
         errors.append("empty 报告仍含主条")
     attachments = validate_attachments(text, archive)
     errors.extend(attachments["errors"])
+    errors.extend(validate_declared_local_pdfs(text, archive))
     return {
         "ok": not errors,
         "pending": str(pending),

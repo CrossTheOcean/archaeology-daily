@@ -39,6 +39,8 @@ struct Entry: Codable, Identifiable {
     var source: String?
     var links: [String]
     var methodNote: String?
+    var localPdf: String? = nil
+    var localPdfMissingNote: String? = nil
 }
 
 struct BriefItem: Codable {
@@ -114,6 +116,9 @@ struct Copy {
     var parseFailed: String
     var openFull: String
     var readOriginal: String
+    var readLocalPdfSuffix: String
+    var readWebFallbackSuffix: String
+    var readUnavailable: String
     var foldedPrefix: String
     var dateUnknown: String
     var headlineTag: String
@@ -144,6 +149,9 @@ struct Copy {
              parseFailed: "日报格式解析失败，已保留上一次内容",
              openFull: "打开完整日报",
              readOriginal: "阅读原文",
+             readLocalPdfSuffix: " · 本地 PDF",
+             readWebFallbackSuffix: " · 网页原文",
+             readUnavailable: "暂无本地 PDF 或网页链接",
              foldedPrefix: "另有",
              dateUnknown: "日期未标注",
              headlineTag: "头条",

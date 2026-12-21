@@ -24,6 +24,14 @@
 
 `menubar/src/` 提供 Swift 顶栏。构建脚本默认写入仓库的 `menubar/build/`，避免覆盖已安装应用。`--dump` 给发布工具使用，`--render*` 用来验证真实卡片输出。
 
+#### 本地 PDF 契约与解析
+
+- 主条末尾可写 `- **本地PDF**：\`文件名.pdf\``（只允许 `papers/` 下的纯文件名）。`ReportParser` 只解析 Markdown 字段，不读外部 JSON，因此 `--dump` 输出保持确定性。
+- `ReportStore` 在 `reload` / `preview` 后调用 `LocalPaperResolver.enrich`：优先校验显式 `localPdf`；为空时读取 `ingest/<fileDate>_candidates.json`（按文件 mtime 缓存），用规范化 DOI、arXiv ID（剥掉 `vN`）或规范化 URL 精确匹配候选，只取 `local_files[].path` 的 basename 到 `papers/` 下核验；arXiv 未命中候选时再按 `<id>.pdf`、`<id>v1.pdf`…`<id>v5.pdf` 兜底，不做标题或 DOI 尾号模糊猜测。
+- 安全校验：`standardizedFileURL.resolvingSymlinksInPath()` 必须落在 `papers/` 真实目录内，非目录、大小 > 5 字节且前 5 字节为 `%PDF-`。渲染与点击时各执行一次。
+- 打开与回退：本地 PDF 渲染 `app://open-pdf/<index>`，点击经二次校验后由 `NSWorkspace.shared.open(fileURL)` 打开；缺失时回退打开网页原文并区分期刊 403/订阅、arXiv 未下载与新闻网页。卡片标题始终打开网页原文。
+- 按钮文案：有本地 PDF 为「阅读原文 · 本地 PDF →」；无本地 PDF（含论文回退与新闻条目）统一为「阅读原文 · 网页原文 →」。
+
 ## 数据与配置分开
 
 - 仓库：源代码和虚构测试。

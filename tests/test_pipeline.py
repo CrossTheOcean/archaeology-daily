@@ -96,6 +96,73 @@ def main() -> None:
     assert result.returncode == 0 and payload["published"], payload
     tests.append("accept-real-pdf-and-publish")
 
+    declared_ok = VALID.replace(
+        "- **为什么值得读**：价值甲。",
+        "- **为什么值得读**：价值甲。\n- **本地PDF**：`test.pdf`",
+    ).replace(
+        "本期无。\n\n## 八、执行自检",
+        "PDF 共 **1 份**：`test.pdf`。\n\n## 八、执行自检",
+    ).replace("2099-12-31", "2099-12-27")
+    ok_pending = put_pending("declared-local-pdf-ok", declared_ok, "20991227")
+    result, payload = call("validate", ok_pending, "2099-12-27")
+    assert result.returncode == 0 and payload["ok"], payload
+    tests.append("validate-declared-local-pdf-listed-and-real")
+
+    not_in_sec7 = put_pending(
+        "declared-local-pdf-not-in-sec7",
+        declared_ok.replace("PDF 共 **1 份**：`test.pdf`。", "本期无。"),
+        "20991227",
+    )
+    result, payload = call("validate", not_in_sec7, "2099-12-27")
+    assert result.returncode == 1 and not payload["ok"], payload
+    assert any("第七区" in err or "附件清单" in err for err in payload["errors"]), payload
+    tests.append("reject-declared-local-pdf-missing-from-section-seven")
+
+    missing_file = put_pending(
+        "declared-local-pdf-missing-file",
+        declared_ok.replace("`test.pdf`", "`missing.pdf`"),
+        "20991227",
+    )
+    result, payload = call("validate", missing_file, "2099-12-27")
+    assert result.returncode == 1 and not payload["ok"], payload
+    assert any("本地PDF" in err for err in payload["errors"]), payload
+    tests.append("reject-declared-local-pdf-missing-on-disk")
+
+    unsafe = put_pending(
+        "declared-local-pdf-unsafe",
+        declared_ok.replace("`test.pdf`", "`../papers/test.pdf`"),
+        "20991227",
+    )
+    result, payload = call("validate", unsafe, "2099-12-27")
+    assert result.returncode == 1 and not payload["ok"], payload
+    assert any("本地PDF" in err for err in payload["errors"]), payload
+    tests.append("reject-declared-local-pdf-unsafe-basename")
+
+    (ROOT / "papers/fake-declared.pdf").write_text("<html>not a pdf</html>")
+    fake_declared = put_pending(
+        "declared-local-pdf-fake",
+        declared_ok.replace("`test.pdf`", "`fake-declared.pdf`"),
+        "20991227",
+    )
+    result, payload = call("validate", fake_declared, "2099-12-27")
+    assert result.returncode == 1 and not payload["ok"], payload
+    tests.append("reject-declared-local-pdf-fake-header")
+
+    (ROOT / "outside-declared.pdf").write_bytes(b"%PDF-1.4\noutside papers\n%%EOF\n")
+    escape_link = ROOT / "papers/escape-declared.pdf"
+    if escape_link.exists() or escape_link.is_symlink():
+        escape_link.unlink()
+    escape_link.symlink_to(ROOT / "outside-declared.pdf")
+    escape_declared = put_pending(
+        "declared-local-pdf-symlink-escape",
+        declared_ok.replace("`test.pdf`", "`escape-declared.pdf`"),
+        "20991227",
+    )
+    result, payload = call("validate", escape_declared, "2099-12-27")
+    assert result.returncode == 1 and not payload["ok"], payload
+    assert any("逃逸" in err for err in payload["errors"]), payload
+    tests.append("reject-declared-local-pdf-symlink-escape")
+
     print(json.dumps({"status": "PASS", "count": len(tests), "tests": tests}, ensure_ascii=False, indent=2))
 
 

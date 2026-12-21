@@ -21,7 +21,7 @@ swiftc -O -wmo -swift-version 5 \
   -target arm64-apple-macos13.0 \
   -framework ServiceManagement \
   -o "$BIN" \
-  main.swift AppDelegate.swift Models.swift ReportParser.swift \
+  main.swift AppDelegate.swift Models.swift ReportParser.swift LocalPaperResolver.swift \
   ReportStore.swift StatusItemController.swift CardPanel.swift \
   CardWebView.swift PopoverController.swift HTMLRenderer.swift UserPrefs.swift Log.swift \
   LoginItem.swift ReaderWindow.swift
@@ -49,12 +49,15 @@ sign_bundle() {
   codesign --verify --deep --strict "$APP" >/dev/null 2>&1
 }
 signed=0
-for attempt in 1 2 3 4 5; do
+for attempt in 1 2 3 4 5 6 7 8; do
   if sign_bundle; then signed=1; break; fi
-  sleep 0.3
+  sleep 0.5
 done
 if [ "$signed" != 1 ]; then
-  echo "签名/校验失败：文件提供者元数据反复出现，请把构建产物放到非 iCloud 目录（如 /tmp）重试。" >&2
+  echo "签名/校验失败，最后一次错误输出：" >&2
+  codesign --force --sign - --timestamp=none "$APP" >&2 || true
+  codesign --verify --deep --strict "$APP" >&2 || true
+  echo "若提示 detritus/FinderInfo，是文件提供者元数据反复出现，请把构建产物放到非 iCloud 目录（如 /tmp）重试。" >&2
   exit 1
 fi
 

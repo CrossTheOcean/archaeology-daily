@@ -24,6 +24,7 @@ enum ReportParser {
     static let dateLabels: Set<String> = ["发表日期", "发布日期", "日期", "发表时间", "发布时间"]
     static let methodLabels: Set<String> = ["方法提示", "方法提示与阅读角度", "方法"]
     static let noteLabels: Set<String> = ["说明", "备注", "与上期的关系"]
+    static let pdfLabels: Set<String> = ["本地PDF", "本地 PDF", "本地附件"]
     static let dropLabels: Set<String> = ["作者", "关键词", "机构", "原文标题", "期刊", "卷期", "页码", "分类号"]
     static let genericLabels: Set<String> = ["核心内容", "内容", "学术内容", "关键结论", "主要发现",
                                              "主要结论", "研究发现", "核心发现", "学术价值",
@@ -228,6 +229,7 @@ enum ReportParser {
         var links: [String] = []
         var method: String?
         var noteField: String?
+        var localPdf: String?
         var entryDate = titleDate
         var paragraph: [String] = []
         var slot: Slot = .none
@@ -308,6 +310,13 @@ enum ReportParser {
             if noteLabels.contains(key) {
                 noteField = appendText(noteField, detail)
                 slot = .note
+                return
+            }
+            if pdfLabels.contains(key) {
+                if let name = safePDFBasename(detail) {
+                    localPdf = name
+                }
+                slot = .none
                 return
             }
             if dropLabels.contains(key) {
@@ -413,7 +422,8 @@ enum ReportParser {
                      points: cleaned,
                      source: source.map(cleanInline),
                      links: allLinks,
-                     methodNote: method.map(cleanInline))
+                     methodNote: method.map(cleanInline),
+                     localPdf: localPdf)
     }
 
     // MARK: - 新版八段式发布校验
@@ -619,6 +629,15 @@ enum ReportParser {
     static func firstURL(_ text: String) -> String? {
         if let g = firstGroups("(https?://[^\\s）)】\"'>\\]]+)", text) { return g[1] }
         return nil
+    }
+
+    static func safePDFBasename(_ raw: String) -> String? {
+        let name = cleanInline(raw)
+        guard !name.isEmpty, name.count <= 255 else { return nil }
+        guard !name.contains("/"), !name.contains("\\"), !name.contains("\0") else { return nil }
+        guard name != ".", name != "..", !name.hasPrefix("~") else { return nil }
+        guard (name as NSString).pathExtension.lowercased() == "pdf" else { return nil }
+        return name
     }
 
     static func appendText(_ current: String?, _ addition: String) -> String {

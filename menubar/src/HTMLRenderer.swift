@@ -74,6 +74,7 @@ enum HTMLRenderer {
         <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:;">
         <style>:root { color-scheme: dark; }</style>
         <style>\(css)</style>
+        <style>\(pdfLinkCSS)</style>
         </head>
         <body class="density-\(density)">
         <div class="wrap">
@@ -123,14 +124,15 @@ enum HTMLRenderer {
 
     private static func cards(report: Report, copy: Copy, config: Config, density: String) -> String {
         var out = ""
+        let archiveRoot = LocalPaperResolver.archiveRoot(for: report)
         for (offset, entry) in report.visibleEntries.enumerated() {
-            out += card(entry: entry, copy: copy, config: config, density: density, ordinal: offset + 1)
+            out += card(entry: entry, copy: copy, config: config, density: density, ordinal: offset + 1, archiveRoot: archiveRoot)
         }
         return out
     }
 
-    private static func card(entry: Entry, copy: Copy, config: Config, density: String, ordinal: Int) -> String {
-        let link = entry.links.first
+    private static func card(entry: Entry, copy: Copy, config: Config, density: String, ordinal: Int, archiveRoot: String) -> String {
+        let link = LocalPaperResolver.validWebLinks(entry.links).first
         var html = "<article class=\"card\(entry.isHeadline ? " headline" : "")\">\n"
 
         html += "<div class=\"cardtop\"><span class=\"idx\">\(String(format: "%02d", ordinal))</span>"
@@ -178,12 +180,120 @@ enum HTMLRenderer {
             html += "</ul>\n"
         }
 
-        if let link, let url = URL(string: link), url.scheme == "http" || url.scheme == "https" {
-            html += "<a class=\"more\" href=\"\(escape(link))\">\(escape(copy.readOriginal)) →</a>\n"
-        }
+        html += readOriginalLink(entry: entry, copy: copy, webLink: link, archiveRoot: archiveRoot)
         html += "</article>\n"
         return html
     }
+
+    /// 「阅读原文」四态输出。卡片标题始终打开网页原文，只有这里优先走本地 PDF。
+    /// 已定口径：有本地 PDF 显示「阅读原文 · 本地 PDF →」；无本地 PDF（论文回退或新闻网页）
+    /// 统一显示「阅读原文 · 网页原文 →」。class / data-pdf-state / data-pdf-kind 供视觉徽标挂载。
+    private static func readOriginalLink(entry: Entry, copy: Copy, webLink: String?, archiveRoot: String) -> String {
+        switch LocalPaperResolver.state(for: entry, archiveRoot: archiveRoot) {
+        case .local(let filename):
+            let title = "打开本地 PDF：papers/\(filename)"
+            return "<a class=\"more pdf-link pdf-local\" data-pdf-state=\"local\""
+                + " data-pdf-file=\"\(escapeAttr(filename))\" href=\"app://open-pdf/\(entry.index)\""
+                + " title=\"\(escapeAttr(title))\">\(escape(copy.readOriginal + copy.readLocalPdfSuffix)) →</a>\n"
+        case .webFallback(let reason, let isArxiv):
+            guard let webLink else { return unavailableLink(copy) }
+            let title = isArxiv
+                ? "本地未存 arXiv PDF（\(reason)），点击打开 arXiv 页面"
+                : "未获取本地 PDF（\(reason)），点击打开网页原文"
+            let kind = isArxiv ? "arxiv" : "journal"
+            return "<a class=\"more pdf-link pdf-web-fallback\" data-pdf-state=\"web-fallback\""
+                + " data-pdf-kind=\"\(kind)\" href=\"\(escape(webLink))\""
+                + " title=\"\(escapeAttr(title))\">\(escape(copy.readOriginal + copy.readWebFallbackSuffix)) →</a>\n"
+        case .webOnly:
+            guard let webLink else { return unavailableLink(copy) }
+            return "<a class=\"more pdf-link pdf-web-only\" data-pdf-state=\"web-only\""
+                + " href=\"\(escape(webLink))\">\(escape(copy.readOriginal + copy.readWebFallbackSuffix)) →</a>\n"
+        case .none:
+            return unavailableLink(copy)
+        }
+    }
+
+    private static func unavailableLink(_ copy: Copy) -> String {
+        "<span class=\"more pdf-link pdf-none\" data-pdf-state=\"none\""
+            + " aria-disabled=\"true\">\(escape(copy.readUnavailable))</span>\n"
+    }
+
+    /// 三态视觉细化（T3）。徽标与胶囊全部走伪元素和 CSS 变量：
+    /// T1 的 class / data-pdf-state / data-pdf-kind / title 一个字都没动，
+    /// 所以 tests/test_menubar.py 里按整串文案匹配的断言不受影响。
+    /// 不改 theme.css 里 `.card > .more` 的 opacity / hover 显现规则。
+    /// tooltip 仍用原生 title（WKWebView 不允许脚本，CSS 浮层会和原生提示叠成两层）。
+    static let pdfLinkCSS = """
+    :root{
+      --pdf-reserve:220px;
+      --pdf-local-fg:#B7CFFA;
+      --pdf-local-bg:rgba(157,184,232,.13);
+      --pdf-local-bg-hover:rgba(157,184,232,.22);
+      --pdf-local-line:rgba(157,184,232,.34);
+      --pdf-local-line-hover:rgba(157,184,232,.56);
+      --pdf-badge-bg:rgba(157,184,232,.24);
+      --pdf-badge-fg:#D3E2FF;
+      --pdf-dim:var(--dim,#8E8E98);
+      --pdf-dim-line:rgba(142,142,152,.55);
+    }
+    @media (prefers-color-scheme: light){
+      :root{
+        --pdf-local-fg:#1D4ED8;
+        --pdf-local-bg:rgba(29,78,216,.08);
+        --pdf-local-bg-hover:rgba(29,78,216,.15);
+        --pdf-local-line:rgba(29,78,216,.28);
+        --pdf-local-line-hover:rgba(29,78,216,.48);
+        --pdf-badge-bg:rgba(29,78,216,.14);
+        --pdf-badge-fg:#1E3A8A;
+        --pdf-dim:var(--dim,#71717A);
+        --pdf-dim-line:rgba(113,113,122,.55);
+      }
+    }
+    /* 与 .cardtop 的标签行垂直居中：普通卡 17px、头条卡 19px（各自的上内边距） */
+    .card > .more.pdf-link{white-space:nowrap;top:17px}
+    .card.headline > .more.pdf-link{top:19px}
+    /* 右上角按钮占位：标签过长时省略，不与按钮叠字 */
+    .card:has(> .more.pdf-link) > .cardtop{padding-right:var(--pdf-reserve)}
+    .card:has(> .more.pdf-link) > .cardtop > .tag{
+      flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+    }
+    /* 1 本地 PDF：胶囊 + PDF 徽标，卡片悬停时点亮 */
+    .card > .more.pdf-local{
+      padding:2px 9px 2px 5px;border-radius:999px;line-height:1.4;
+      color:var(--pdf-local-fg);background:var(--pdf-local-bg);
+      box-shadow:inset 0 0 0 .5px var(--pdf-local-line);
+      transition:opacity .15s ease,background-color .15s ease,box-shadow .15s ease,color .15s ease;
+    }
+    .card > .more.pdf-local::before{
+      content:"PDF";display:inline-block;margin-right:6px;padding:0 5px;border-radius:5px;
+      font-size:9.5px;font-weight:700;letter-spacing:.06em;line-height:1.6;vertical-align:1px;
+      color:var(--pdf-badge-fg);background:var(--pdf-badge-bg);
+    }
+    .card:hover > .more.pdf-local{
+      background:var(--pdf-local-bg-hover);
+      box-shadow:inset 0 0 0 .5px var(--pdf-local-line-hover);
+    }
+    /* 2 网页回退：弱化色 + 点状下划线，提示 title 里有缺失原因 */
+    .card > .more.pdf-web-fallback{
+      color:var(--pdf-dim);
+      text-decoration:underline dotted var(--pdf-dim-line);
+      text-underline-offset:3px;text-decoration-thickness:1px;
+    }
+    .card:hover > .more.pdf-web-fallback{color:var(--link,#9DB8E8);text-decoration-color:currentColor}
+    /* 4 本地与网页都没有：保持弱化，不给可点暗示 */
+    .card > .more.pdf-none{color:var(--pdf-dim);cursor:default;text-decoration:none}
+    /* 占位 = 实测按钮宽 + 约 9px 间隙：440/13px/12px 三档分别是 211.6/195.0/150.9 */
+    @media (max-width:420px){
+      :root{--pdf-reserve:204px}
+      .card > .more.pdf-link{font-size:13px}
+    }
+    @media (max-width:360px){
+      :root{--pdf-reserve:160px}
+      .card > .more.pdf-link{font-size:12px}
+      .card > .more.pdf-local{padding-left:9px}
+      .card > .more.pdf-local::before{display:none}
+    }
+    """
 
     private static func footerLink(copy: Copy) -> String {
         "<div class=\"fold\"><a class=\"more\" href=\"app://open-report\">\(escape(copy.openFull))</a></div>\n"
@@ -376,5 +486,17 @@ enum HTMLRenderer {
             .replacingOccurrences(of: "\"", with: "&quot;")
         out = out.replacingOccurrences(of: "\n", with: "<br>")
         return out
+    }
+
+    static func escapeAttr(_ text: String) -> String {
+        let flat = text.components(separatedBy: .whitespacesAndNewlines)
+            .filter { !$0.isEmpty }
+            .joined(separator: " ")
+        return flat
+            .replacingOccurrences(of: "&", with: "&amp;")
+            .replacingOccurrences(of: "<", with: "&lt;")
+            .replacingOccurrences(of: ">", with: "&gt;")
+            .replacingOccurrences(of: "\"", with: "&quot;")
+            .replacingOccurrences(of: "'", with: "&#39;")
     }
 }

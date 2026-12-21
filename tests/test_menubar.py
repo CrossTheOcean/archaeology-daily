@@ -8,6 +8,7 @@ from pathlib import Path
 import shutil
 import subprocess
 import sys
+import textwrap
 import time
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -121,11 +122,14 @@ EMPTY = """# 考古学术资源日报 · 2099-12-31（周四）
 """
 
 
-def run(home: Path, *args: str) -> subprocess.CompletedProcess:
+def run(home: Path, *args: str, check: bool = False, cwd: Path | None = None) -> subprocess.CompletedProcess:
     env = dict(os.environ)
     env["HOME"] = str(home)
     env["ARCHAEOLOGY_SUPPORT"] = str(home / "Library/Application Support/考古日报")
-    return subprocess.run([str(BINARY), *args], env=env, text=True, capture_output=True, timeout=20)
+    result = subprocess.run([str(BINARY), *args], env=env, text=True, capture_output=True, timeout=20, cwd=cwd)
+    if check and result.returncode != 0:
+        raise AssertionError(f"command {args} failed {result.returncode}: {result.stderr}\n{result.stdout}")
+    return result
 
 
 def prepare(case: str, text: str, extension: str = ".md") -> tuple[Path, Path]:
@@ -315,7 +319,393 @@ def main() -> None:
         assert needed in labels, labels
     results.append("accept-deep-read-complete")
 
+    results.extend(test_local_pdf_contract())
     print(json.dumps({"status": "PASS", "tests": results, "count": len(results)}, ensure_ascii=False, indent=2))
+
+
+def make_entry(index: int, title: str, link: str, date: str = "2099-12-30", tag: str = "智能考古", extra: str = "") -> str:
+    return f"""### {index}. 【{date}】{title}（{tag}）
+
+- **来源**：作者{index}，测试来源。
+- **原文链接**：{link}
+- **发表日期**：{date}
+- **研究方法**：方法{index}。
+- **核心发现**：发现{index}。
+- **为什么值得读**：价值{index}。{extra}
+"""
+
+
+def build_local_pdf_report() -> str:
+    entries = [
+        make_entry(1, "期刊本地PDF甲", "https://doi.org/10.1038/S40494-026-03269-X/", tag="头条·智能考古"),
+        make_entry(2, "arXiv候选乙", "https://arxiv.org/abs/2612.12345v2"),
+        make_entry(3, "arXiv旧命名兜底丙", "https://arxiv.org/abs/2612.99999v3"),
+        make_entry(4, "期刊403丁", "https://doi.org/10.1145/3859241"),
+        make_entry(5, "arXiv未下载戊", "https://arxiv.org/abs/2612.55555"),
+        make_entry(6, "新闻己", "https://example.com/news-c", date="2099-12-31", tag="考古新闻"),
+        make_entry(7, "显式声明庚", "https://doi.org/10.1000/explicit", extra="\n- **本地PDF**：`显式 声明 论文.pdf`"),
+        make_entry(8, "假PDF辛", "https://doi.org/10.1000/fake"),
+        make_entry(9, "软链接逃逸壬", "https://doi.org/10.1000/symlink"),
+        make_entry(10, "空文件癸", "https://doi.org/10.1000/empty"),
+        make_entry(11, "真实下划线命名", "https://doi.org/10.1038/s40494-026-03269-x",
+                   extra="\n- **本地PDF**：`npjHeritSci_2026_OracleBone_SourceExposure_03269.pdf`"),
+    ]
+    body = "\n".join(entries)
+    attachments = "\n".join(
+        f"{i}. `{name}`，100字节，1页。"
+        for i, name in enumerate([
+            "中文 期刊 03269.pdf", "arXiv_2026_Test_2612.12345.pdf",
+            "显式 声明 论文.pdf", "npjHeritSci_2026_OracleBone_SourceExposure_03269.pdf",
+        ], 1)
+    )
+    return f"""# 考古学术资源日报 · 2099-12-31（周四）
+
+**监控窗口**：2099-12-29 至 2099-12-31
+**上期日报**：archaeology_daily_report_20991230.md
+**本期收录**：11 条（智能考古 10 条、考古新闻 1 条）｜增量互证 1 条｜排除 1 条｜备查 1 条
+
+## 一、智能考古与重要论文
+
+{body}
+## 二、考古新闻与田野发现
+
+（新闻己见上，按序号混排测试）
+
+## 三、简讯
+
+1. 简讯一条。
+
+## 四、增量互证
+
+1. 增量一条。
+
+## 五、排除登记
+
+1. 排除一条。
+
+## 六、备查
+
+1. 备查一条。
+
+## 七、PDF 附件
+
+PDF 共 **4 份**：
+{attachments}
+
+## 八、执行自检
+
+- [x] 十一条主条已核对。
+"""
+
+
+def build_candidates() -> dict:
+    return {
+        "run_date": "2099-12-31",
+        "candidates": [
+            {
+                "url": "https://www.nature.com/articles/s40494-026-03269-x",
+                "doi_or_arxiv_id": "10.1038/s40494-026-03269-x",
+                "local_files": [{"path": "/elsewhere/中文 期刊 03269.pdf"}],
+            },
+            {
+                "url": "https://arxiv.org/abs/2612.12345",
+                "doi_or_arxiv_id": "2612.12345",
+                "local_files": ["/elsewhere/arXiv_2026_Test_2612.12345.pdf"],
+            },
+            {
+                "url": "https://doi.org/10.1145/3859241",
+                "doi_or_arxiv_id": "10.1145/3859241",
+                "pdf_status": "ACM直链403；OpenAlex内容仓储PDF入口401，未取得，不保存假文件。",
+                "local_files": [],
+            },
+            {
+                "url": "https://arxiv.org/abs/2612.55555",
+                "doi_or_arxiv_id": "2612.55555",
+                "download_status": "arXiv PDF 下载超时，未保存文件。",
+                "local_files": [],
+            },
+            {
+                "url": "https://example.com/news-c",
+                "doi_or_arxiv_id": "",
+                "type": "news",
+                "pdf_status": "不适用：新闻网页，无对应开放论文PDF。",
+                "local_files": [],
+            },
+            {
+                "url": "https://doi.org/10.1000/explicit",
+                "doi_or_arxiv_id": "10.1000/explicit",
+                "local_files": [{"path": "/elsewhere/显式 声明 论文.pdf"}],
+            },
+            {
+                "url": "https://doi.org/10.1000/fake",
+                "doi_or_arxiv_id": "10.1000/fake",
+                "pdf_status": "开放获取PDF。",
+                "local_files": [{"path": "/elsewhere/fake.pdf"}],
+            },
+            {
+                "url": "https://doi.org/10.1000/symlink",
+                "doi_or_arxiv_id": "10.1000/symlink",
+                "local_files": [{"path": "/elsewhere/escape.pdf"}],
+            },
+            {
+                "url": "https://doi.org/10.1000/empty",
+                "doi_or_arxiv_id": "10.1000/empty",
+                "local_files": [{"path": "/elsewhere/empty.pdf"}],
+            },
+        ],
+    }
+
+
+def prepare_archive(case: str, text: str) -> tuple[Path, Path, Path]:
+    home = RUNTIME / case / "home"
+    archive = RUNTIME / case / "archive"
+    report_dir = archive / "reports"
+    papers = archive / "papers"
+    ingest = archive / "ingest"
+    support = home / "Library/Application Support/考古日报"
+    for d in (report_dir, papers, ingest, support):
+        d.mkdir(parents=True, exist_ok=True)
+    config = {
+        "reportDir": str(report_dir), "panelWidth": 372, "panelHeight": 620,
+        "panelX": 32, "panelTopInset": 28, "popoverWidth": 440,
+        "popoverHeight": 700, "pointsPerCard": 3, "pointsPerHeadlineCard": 3,
+    }
+    (support / "config.json").write_text(json.dumps(config))
+    path = report_dir / "archaeology_daily_report_20991231.md"
+    path.write_text(text)
+    (ingest / "20991231_candidates.json").write_text(json.dumps(build_candidates(), ensure_ascii=False))
+    (archive / "outside.pdf").write_bytes(b"%PDF-1.4\noutside archive papers\n%%EOF\n")
+    for name in ("中文 期刊 03269.pdf", "arXiv_2026_Test_2612.12345.pdf", "2612.99999v1.pdf",
+                 "显式 声明 论文.pdf", "npjHeritSci_2026_OracleBone_SourceExposure_03269.pdf"):
+        (papers / name).write_bytes(b"%PDF-1.4\n1 0 obj\n<<>>\nendobj\ntrailer\n<<>>\n%%EOF\n")
+    (papers / "fake.pdf").write_text("<html>403 Forbidden</html>")
+    (papers / "empty.pdf").write_bytes(b"")
+    link = papers / "escape.pdf"
+    if link.exists() or link.is_symlink():
+        link.unlink()
+    link.symlink_to(archive / "outside.pdf")
+    return home, path, papers
+
+
+def test_legacy_cache_decoding() -> str:
+    """Decode a pre-local-PDF cache with the real Codable models."""
+    home, path, _ = prepare_archive("legacy-cache-decode", build_local_pdf_report())
+    legacy = dump(home, path)
+    for entry in legacy["entries"]:
+        entry.pop("localPdf", None)
+        entry.pop("localPdfMissingNote", None)
+    support = home / "Library/Application Support/考古日报"
+    cache = support / "cache/latest.json"
+    cache.parent.mkdir(parents=True, exist_ok=True)
+    cache.write_text(json.dumps(legacy, ensure_ascii=False), encoding="utf-8")
+
+    case_dir = RUNTIME / "legacy-cache-decode"
+    probe = case_dir / "main.swift"
+    probe.write_text(textwrap.dedent("""
+        import Foundation
+
+        do {
+            let cacheURL = URL(fileURLWithPath: CommandLine.arguments[1])
+            let configURL = URL(fileURLWithPath: CommandLine.arguments[2])
+            let report = try JSONDecoder().decode(Report.self, from: Data(contentsOf: cacheURL))
+            let config = try JSONDecoder().decode(Config.self, from: Data(contentsOf: configURL))
+            let newKeysNil = report.entries.allSatisfy {
+                $0.localPdf == nil && $0.localPdfMissingNote == nil
+            }
+            print("entries=\\(report.entries.count)")
+            print("newKeysNil=\\(newKeysNil)")
+            print("reportDir=\\(config.reportDir)")
+        } catch {
+            fatalError("legacy cache decode failed: \\(error)")
+        }
+    """).lstrip(), encoding="utf-8")
+    models = ROOT / "menubar/src/Models.swift"
+    if not models.is_file():
+        models = ROOT / "menubar-src/Models.swift"
+    assert models.is_file(), models
+    compiler = shutil.which("swiftc")
+    assert compiler, "swiftc is required to verify Codable compatibility"
+    executable = case_dir / "decode-legacy-cache"
+    compiled = subprocess.run(
+        [compiler, "-swift-version", "5", str(models), str(probe), "-o", str(executable)],
+        text=True, capture_output=True, timeout=90,
+    )
+    assert compiled.returncode == 0, compiled.stderr
+    decoded = subprocess.run(
+        [str(executable), str(cache), str(support / "config.json")],
+        text=True, capture_output=True, timeout=20,
+    )
+    assert decoded.returncode == 0, decoded.stderr
+    values = dict(line.split("=", 1) for line in decoded.stdout.splitlines() if "=" in line)
+    assert values.get("entries") == str(len(legacy["entries"])), values
+    assert values.get("newKeysNil") == "true", values
+    assert values.get("reportDir") == str(path.parent), values
+    return "decode-legacy-cache-without-local-pdf-keys-preserves-config"
+
+
+def test_card_webview_commands() -> str:
+    case_dir = RUNTIME / "card-webview-command"
+    case_dir.mkdir(parents=True, exist_ok=True)
+    probe = case_dir / "main.swift"
+    probe.write_text(textwrap.dedent("""
+        import Foundation
+
+        let cases: [(String, String?)] = [
+            ("app://open-pdf/3", "open-pdf/3"),
+            ("app://open-pdf/12?from=popover", "open-pdf/12"),
+            ("app://open-report", "open-report"),
+            ("app://menu", "menu"),
+            ("app:collapse", "collapse"),
+            ("app:///expand", "expand"),
+            ("https://doi.org/10.1038/s40494-026-03269-x", nil),
+        ]
+        for (raw, expected) in cases {
+            let actual = URL(string: raw).flatMap { CardWebView.command(from: $0) }
+            if actual != expected {
+                fatalError("command(\\(raw)) = \\(String(describing: actual)), expected \\(String(describing: expected))")
+            }
+        }
+        print("ok")
+    """).lstrip(), encoding="utf-8")
+    src = ROOT / "menubar/src"
+    if not (src / "CardWebView.swift").is_file():
+        src = ROOT / "menubar-src"
+    compiler = shutil.which("swiftc")
+    assert compiler, "swiftc is required to verify CardWebView.command"
+    executable = case_dir / "check-commands"
+    compiled = subprocess.run(
+        [compiler, "-swift-version", "5", "-framework", "WebKit",
+         str(src / "Models.swift"), str(src / "Log.swift"), str(src / "CardWebView.swift"),
+         str(probe), "-o", str(executable)],
+        text=True, capture_output=True, timeout=90,
+    )
+    assert compiled.returncode == 0, compiled.stderr
+    env = dict(os.environ, ARCHAEOLOGY_SUPPORT=str(case_dir / "support"))
+    checked = subprocess.run([str(executable)], env=env, text=True, capture_output=True, timeout=20)
+    assert checked.returncode == 0 and checked.stdout.strip() == "ok", checked.stderr
+    return "card-webview-app-command-parsing"
+
+
+def test_local_pdf_contract() -> list[str]:
+    results: list[str] = []
+    home, path, papers = prepare_archive("local-pdf", build_local_pdf_report())
+
+    report = dump(home, path)
+    assert report["parseConfidence"] == "good", report["validationIssues"]
+    assert report["validationIssues"] == []
+    explicit = report["entries"][6]
+    assert explicit.get("localPdf") == "显式 声明 论文.pdf", explicit
+    assert all(p["label"] not in ("本地PDF", "本地 PDF") for p in explicit["points"])
+    assert [p["label"] for p in explicit["points"][:3]] == ["研究方法", "核心发现", "为什么值得读"]
+    results.append("parse-explicit-local-pdf-tail-field")
+
+    plain = build_local_pdf_report().replace("- **本地PDF**：`显式 声明 论文.pdf`", "- **本地PDF**：无反引号.pdf")
+    _, plain_path, _ = prepare_archive("local-pdf-plain", plain)
+    plain_entry = dump(home, plain_path)["entries"][6]
+    assert plain_entry.get("localPdf") == "无反引号.pdf", plain_entry
+    results.append("parse-explicit-local-pdf-without-backticks")
+    results.append(test_legacy_cache_decoding())
+
+    for bad in ("../escape.pdf", "/tmp/abs.pdf", "sub/dir.pdf", "bad.txt", ""):
+        bad_text = build_local_pdf_report().replace("- **本地PDF**：`显式 声明 论文.pdf`", f"- **本地PDF**：`{bad}`")
+        _, bad_path, _ = prepare_archive("local-pdf-bad-" + str(abs(hash(bad))), bad_text)
+        bad_entry = dump(home, bad_path)["entries"][6]
+        assert bad_entry.get("localPdf") is None, (bad, bad_entry)
+        assert all(p["label"] != "本地PDF" for p in bad_entry["points"])
+    results.append("reject-unsafe-explicit-local-pdf-basenames")
+
+    results.append(test_card_webview_commands())
+
+    rendered = run(home, "--render-popover", str(path), check=True).stdout
+    articles = rendered.split('<article class="card')[1:]
+    assert len(articles) == 11, len(articles)
+
+    def card(n: int) -> str:
+        return articles[n - 1].split("</article>")[0]
+
+    local_cases = (
+        (1, "中文 期刊 03269.pdf"),
+        (2, "arXiv_2026_Test_2612.12345.pdf"),
+        (3, "2612.99999v1.pdf"),
+        (7, "显式 声明 论文.pdf"),
+        (11, "npjHeritSci_2026_OracleBone_SourceExposure_03269.pdf"),
+    )
+    for n, filename in local_cases:
+        c = card(n)
+        assert f'href="app://open-pdf/{n}"' in c, (n, c[-400:])
+        assert "阅读原文 · 本地 PDF →" in c, (n, c[-400:])
+        assert 'data-pdf-state="local"' in c, (n, c[-400:])
+        assert filename in c and "/elsewhere/" not in c and str(papers) not in c, (n, c[-400:])
+    assert "中文 期刊 03269.pdf" not in card(11), card(11)[-400:]
+    results.append("render-candidate-doi-arxiv-and-legacy-fallback")
+    results.append("explicit-local-pdf-with-underscores-overrides-candidate")
+
+    rel_rendered = run(home, "--render-popover", os.path.relpath(path, ROOT), cwd=ROOT, check=True).stdout
+    rel_articles = rel_rendered.split('<article class="card')[1:]
+    assert 'href="app://open-pdf/1"' in rel_articles[0], rel_articles[0][-400:]
+    assert 'href="app://open-pdf/11"' in rel_articles[10], rel_articles[10][-400:]
+    results.append("render-popover-relative-report-path-resolves-archive-root")
+
+    c1 = card(1)
+    title_link = c1.split("<h2>")[1].split("</h2>")[0]
+    assert 'href="https://doi.org/10.1038/S40494-026-03269-X/"' in title_link, title_link
+    results.append("card-title-still-opens-web-original")
+
+    c4 = card(4)
+    assert 'href="https://doi.org/10.1145/3859241"' in c4
+    assert "阅读原文 · 网页原文 →" in c4 and 'data-pdf-state="web-fallback"' in c4
+    assert "ACM直链403" in c4, c4[-400:]
+    results.append("render-journal-403-web-fallback-with-reason")
+
+    c5 = card(5)
+    assert 'href="https://arxiv.org/abs/2612.55555"' in c5
+    assert "阅读原文 · 网页原文 →" in c5 and 'data-pdf-state="web-fallback"' in c5
+    assert 'data-pdf-kind="arxiv"' in c5 and "arXiv" in c5, c5[-400:]
+    results.append("render-arxiv-missing-web-fallback")
+
+    c6 = card(6)
+    assert 'href="https://example.com/news-c"' in c6
+    assert 'data-pdf-state="web-only"' in c6
+    assert ">阅读原文 · 网页原文 →</a>" in c6 and "本地 PDF" not in c6, c6[-400:]
+    results.append("render-news-shows-web-original-suffix")
+
+    for n in (8, 9, 10):
+        c = card(n)
+        assert 'data-pdf-state="web-fallback"' in c and "阅读原文 · 网页原文 →" in c, (n, c[-400:])
+        assert f'href="app://open-pdf/{n}"' not in c
+    results.append("reject-fake-pdf-symlink-escape-and-empty-file")
+
+    no_link_text = build_local_pdf_report().replace("https://example.com/news-c", "链接暂缺")
+    _, no_link_path, _ = prepare_archive("local-pdf-nolink", no_link_text)
+    no_link_html = run(home, "--render-popover", str(no_link_path), check=True).stdout
+    news_card = no_link_html.split('<article class="card')[6].split("</article>")[0]
+    assert 'data-pdf-state="none"' in news_card and "暂无本地 PDF 或网页链接" in news_card, news_card[-400:]
+    results.append("render-disabled-when-neither-pdf-nor-web")
+
+    for n, suffix in local_cases:
+        payload = json.loads(run(home, "--pdf-action", str(n), str(path), check=True).stdout)
+        assert payload["action"] == "local" and payload["path"].endswith("papers/" + suffix), payload
+    results.append("click-action-resolves-local-pdf-url")
+
+    target = papers / "中文 期刊 03269.pdf"
+    moved = papers / "中文 期刊 03269.pdf.bak"
+    target.rename(moved)
+    try:
+        raced = json.loads(run(home, "--pdf-action", "1", str(path), check=True).stdout)
+        assert raced["action"] == "web" and raced["url"] == "https://doi.org/10.1038/S40494-026-03269-X/", raced
+        assert raced.get("reason"), raced
+    finally:
+        moved.rename(target)
+    results.append("click-race-missing-file-falls-back-to-web")
+
+    for n, url in ((4, "https://doi.org/10.1145/3859241"), (5, "https://arxiv.org/abs/2612.55555"), (6, "https://example.com/news-c")):
+        payload = json.loads(run(home, "--pdf-action", str(n), str(path), check=True).stdout)
+        assert payload["action"] == "web" and payload["url"] == url, payload
+    missing = json.loads(run(home, "--pdf-action", "99", str(path), check=True).stdout)
+    assert missing["action"] == "none", missing
+    results.append("click-action-web-fallback-news-and-out-of-range")
+
+    return results
 
 
 if __name__ == "__main__":

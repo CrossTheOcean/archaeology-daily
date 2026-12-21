@@ -46,13 +46,19 @@
 
 每个 candidate 至少包含：`type`、`title`、`authors`、`source`、`url`、`doi_or_arxiv_id`、`published_date`、`date_evidence`、`abstract_or_summary`、`local_files`、`query`。没有资料的字段留空字符串或空数组，不编造。可附 `editorial_hint`、`limitations`、`pdf_status`。`published_date` 用 YYYY-MM-DD；备查或无法核实的明确标注，不冒充 verified new。
 
+标识字段必须让研究编辑和本地 PDF 解析器能精确反查同一成果：
+
+- `url` 保存已核验的候选原文链接；使用出版商落地页时，`doi_or_arxiv_id` 仍必须填写完整规范 DOI，不能只写 DOI 尾段或文件名片段。
+- arXiv 的 `url` 使用对应 `abs` 页面，`doi_or_arxiv_id` 写去掉 `vN` 版本后缀的基础编号；版本差异不能生成两条候选。
+- 不得为了凑附件映射而借用其他成果的 URL、DOI 或 arXiv ID。下载失败时保留准确标识，并在 `pdf_status` 或 `download_status` 写明未下载原因。
+
 ### 3. 开放附件
 
 仅下载合法公开 PDF 到 `papers/`。文件名要有辨识度，优先保留原文件名，不含路径穿越。下载后必须验证：
 
 - 文件头为 `%PDF-`，不是 HTML 登录页、拦截页或错误页；
 - 能取得 `pdfinfo` 时页数有效、不是损坏文件；
-- 成功文件才放入 `papers/`，并在 candidate 的 `local_files` 保存新的绝对路径、字节数、核验结果；
+- 成功文件才放入 `papers/`；新候选的 `local_files` 用对象数组保存 `path`、字节数及可取得的核验结果。`path` 必须是该文件的绝对路径，解析软链接后仍位于资料库 `papers/` 内，不得登记目录外文件或路径穿越；
 - 失败可记录 `pdf_status`，不得把假文件计为附件；临时坏文件可在确认是本次创建的临时路径后清理。
 
 无需复制桌面，不向旧 WorkBuddy 目录写文件。

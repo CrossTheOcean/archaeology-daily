@@ -1,5 +1,22 @@
 # 变更记录
 
+## 0.3.1 — 2026-12-21
+
+- 合入 T3 弹窗三态按钮样式（`HTMLRenderer.pdfLinkCSS`）：本地 PDF 显示淡蓝玻璃胶囊 + `PDF` 徽标，论文网页回退显示弱化色 + 点状下划线，新闻网页保持普通链接色，不可用态弱化且无下划线。
+- 徽标与胶囊全部通过 `::before` 伪元素与 CSS 变量实现，HTML 标记与 T1 逻辑零改动；按钮垂直居中（普通卡 17px、头条卡 19px），`.cardtop` 按实测宽度预留 `--pdf-reserve` 防止标签与按钮重叠，≤360px 隐藏徽标。
+- 保持 Fishball 裁决：tooltip 沿用原生 `title`，按钮维持卡片 hover 显现（不改 `theme.css`）。
+
+## 0.3.0 — 2026-12-20
+
+- 「阅读原文」优先打开本地 PDF：主条末尾可选字段 `- **本地PDF**：\`文件名.pdf\`` 解析进 `Entry.localPdf`（不占卡片前三项要点，回滚旧二进制仍兼容）。
+- 新增 `LocalPaperResolver`：旧日报按规范化 DOI / arXiv ID（去 `vN`）精确反查 `ingest/YYYYMMDD_candidates.json`，arXiv 额外兜底 `papers/<id>[vN].pdf`；候选 `local_files` 只取 basename，兼容字符串数组与 `pdf_status` / `download_status`。
+- 路径与文件安全：仅限 `papers/` 内真实路径（拒绝 `../`、绝对路径与逃逸软链接），校验非目录、大小 > 5 字节且文件头为 `%PDF-`；渲染与点击时各校验一次。
+- 点击行为：`app://open-pdf/<index>` 经 `NSWorkspace` 打开本地 PDF；缺失时回退打开网页原文，区分期刊 403/订阅、arXiv 未下载与新闻网页；卡片标题保持打开网页原文。
+- 按钮口径：有本地 PDF 显示「阅读原文 · 本地 PDF →」；无本地 PDF（论文回退与新闻网页）统一显示「阅读原文 · 网页原文 →」；两者皆无则置灰「暂无本地 PDF 或网页链接」。
+- 输出 `.pdf-local` / `.pdf-web-fallback` / `.pdf-web-only` / `.pdf-none` 与 `data-pdf-state` 供前端徽标样式挂载。
+- `report_pipeline.py` 交叉校验主条 `本地PDF` 必须是安全 basename、在第七区附件清单中，且 `papers/` 下为真实 PDF（拒绝逃逸出 `papers/` 的软链接）。
+- 新增 `--pdf-action <index> [日报]` 与 `--render-popover [日报]` 自检入口；测试增至 41 + 14 + 5 项。
+
 ## 0.2.2 — 2026-12-19
 
 - 新增「生成中」三态：DSH 任务在开始/结束时写 `index/dsh-runs/YYYYMMDD-status.json`（`status=generating` + 阶段 + 开始时间），顶栏 `ReportStore` 判定——有今日正式日报则正常；无日报但有 6 小时内更新的生成中标记则显示「今日生成中 · 最近一期 X」；无有效标记才显示「今日尚未生成」。`DAILY_TASK.md` 明确开始/结束写法。

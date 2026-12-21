@@ -22,24 +22,40 @@ if arguments.contains("--render-bar") {
     exit(0)
 }
 
-if arguments.contains("--render") {
-    let dir = Prefs.shared.config.reportDir
+if let pdfActionFlag = arguments.firstIndex(of: "--pdf-action") {
+    exit(LocalPaperResolver.runCLI(arguments: arguments, flagIndex: pdfActionFlag))
+}
+
+func renderState(arguments: [String], flag: String) -> StoreState {
     let config = Prefs.shared.config
-    let store = ReportStore(reportDir: dir)
+    if let flagIndex = arguments.firstIndex(of: flag),
+       arguments.count > flagIndex + 1,
+       !arguments[flagIndex + 1].hasPrefix("-") {
+        let path = arguments[flagIndex + 1]
+        if let report = ReportStore.load(path: path) {
+            return .preview(report)
+        }
+        FileHandle.standardError.write("读取日报失败：\(path)\n".data(using: .utf8)!)
+        exit(1)
+    }
+    let store = ReportStore(reportDir: config.reportDir)
     store.reload(force: true)
-    let html = HTMLRenderer.render(state: store.state, copy: Prefs.shared.copy,
-                                   config: config, density: "panel")
+    return store.state
+}
+
+if arguments.contains("--render") {
+    let state = renderState(arguments: arguments, flag: "--render")
+    let html = HTMLRenderer.render(state: state, copy: Prefs.shared.copy,
+                                   config: Prefs.shared.config, density: "panel")
     print(html)
     exit(0)
 }
 
 // 与 --render 平行：输出菜单栏弹窗那一版的 HTML，用来核对弹窗尺寸下的排版
 if arguments.contains("--render-popover") {
-    let config = Prefs.shared.config
-    let store = ReportStore(reportDir: config.reportDir)
-    store.reload(force: true)
-    print(HTMLRenderer.render(state: store.state, copy: Prefs.shared.copy,
-                              config: config, density: "popover"))
+    let state = renderState(arguments: arguments, flag: "--render-popover")
+    print(HTMLRenderer.render(state: state, copy: Prefs.shared.copy,
+                              config: Prefs.shared.config, density: "popover"))
     exit(0)
 }
 

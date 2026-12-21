@@ -294,7 +294,42 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         case "expand":
             expandPanel()
         default:
-            break
+            if command.hasPrefix("open-pdf/") {
+                let raw = String(command.dropFirst("open-pdf/".count))
+                guard let index = Int(raw), index > 0 else {
+                    Log.shared.warn("非法 open-pdf 命令：\(command)")
+                    NSSound.beep()
+                    return
+                }
+                openPaper(at: index)
+            }
+        }
+    }
+
+    private func openPaper(at index: Int) {
+        guard let report = store.state.report,
+              let entry = report.visibleEntries.first(where: { $0.index == index }) else {
+            Log.shared.warn("open-pdf 未找到条目：\(index)")
+            NSSound.beep()
+            return
+        }
+        let action = LocalPaperResolver.openAction(for: entry,
+                                                   archiveRoot: LocalPaperResolver.archiveRoot(for: report),
+                                                   fileDate: report.fileDate)
+        switch action {
+        case .local(let fileURL):
+            NSWorkspace.shared.open(fileURL)
+            Log.shared.info("打开本地 PDF：\(fileURL.lastPathComponent)")
+        case .web(let url, let reason, let missingLocalFile):
+            if let missingLocalFile {
+                Log.shared.warn("本地 PDF 点击时缺失或校验失败（\(missingLocalFile)），回退打开网页：\(reason ?? "")")
+            } else {
+                Log.shared.info("无本地 PDF，打开网页原文（第 \(entry.index) 条）：\(url.absoluteString)")
+            }
+            NSWorkspace.shared.open(url)
+        case .none:
+            Log.shared.warn("第 \(entry.index) 条既无本地 PDF 也无网页链接")
+            NSSound.beep()
         }
     }
 

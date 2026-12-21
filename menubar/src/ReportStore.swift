@@ -131,17 +131,18 @@ final class ReportStore {
             return
         }
 
-        let report = ReportParser.parse(text: content,
+        let parsed = ReportParser.parse(text: content,
                                         fileDate: info.date,
                                         path: info.path,
                                         mtime: info.mtime)
         // 合法的零新增日报没有三级标题，也是完整文件。只有无法解析的新文件
         // 才按“可能仍在写入”重试，避免 empty 日报无辜等待三分钟。
-        if report.parseConfidence == "raw" && Date().timeIntervalSince1970 - info.mtime < 180 {
+        if parsed.parseConfidence == "raw" && Date().timeIntervalSince1970 - info.mtime < 180 {
             Log.shared.warn("文件可能仍在写入，1.5 秒后重试：\(info.path)")
             scheduleRetry(after: 1.5)
             return
         }
+        let report = LocalPaperResolver.enrich(report: parsed)
         lastLoadedMtime = info.mtime
         lastLoadedPath = info.path
 
@@ -198,10 +199,10 @@ final class ReportStore {
             Log.shared.error("往期读取失败：\(file.path)")
             return
         }
-        let report = ReportParser.parse(text: content,
-                                        fileDate: file.date,
-                                        path: file.path,
-                                        mtime: file.mtime)
+        let report = LocalPaperResolver.enrich(report: ReportParser.parse(text: content,
+                                                                          fileDate: file.date,
+                                                                          path: file.path,
+                                                                          mtime: file.mtime))
         isPreviewing = true
         Log.shared.info("预览往期：\(file.date)")
         publish(.preview(report))
@@ -303,6 +304,23 @@ final class ReportStore {
     }
 
     // MARK: - 命令行导出
+
+    static func load(path: String) -> Report? {
+        let resolvedPath = URL(fileURLWithPath: (path as NSString).expandingTildeInPath).standardizedFileURL.path
+        let name = (resolvedPath as NSString).lastPathComponent
+        let digits: String = {
+            let pattern = "^archaeology_daily_report_(\\d{8})(?:\\.md|\\.pending)$"
+            guard let regex = try? NSRegularExpression(pattern: pattern),
+                  let match = regex.firstMatch(in: name, range: NSRange(location: 0, length: (name as NSString).length)),
+                  match.numberOfRanges == 2 else { return "" }
+            return (name as NSString).substring(with: match.range(at: 1))
+        }()
+        guard let content = try? String(contentsOfFile: resolvedPath, encoding: .utf8) else { return nil }
+        let attrs = try? FileManager.default.attributesOfItem(atPath: resolvedPath)
+        let mtime = (attrs?[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0
+        let parsed = ReportParser.parse(text: content, fileDate: digits, path: resolvedPath, mtime: mtime)
+        return LocalPaperResolver.enrich(report: parsed)
+    }
 
     static func dump(dir: String, path: String?) -> Int32 {
         let target: FileInfo?

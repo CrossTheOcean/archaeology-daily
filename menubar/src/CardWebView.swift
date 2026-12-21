@@ -104,6 +104,18 @@ final class CardWebView: NSView, WKNavigationDelegate, WKUIDelegate {
 
     // MARK: - 导航拦截
 
+    /// app://open-pdf/3 → "open-pdf/3"；app://open-report → "open-report"；
+    /// app:menu / app:collapse（无 host）→ "menu" / "collapse"。
+    static func command(from url: URL) -> String? {
+        guard url.scheme?.lowercased() == "app" else { return nil }
+        if let host = url.host, !host.isEmpty {
+            let path = url.path
+            return (path.isEmpty || path == "/") ? host : host + path
+        }
+        let path = url.path
+        return path.hasPrefix("/") ? String(path.dropFirst()) : path
+    }
+
     func webView(_ webView: WKWebView,
                  decidePolicyFor navigationAction: WKNavigationAction,
                  decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
@@ -116,7 +128,7 @@ final class CardWebView: NSView, WKNavigationDelegate, WKUIDelegate {
             return
         }
         if url.scheme == "app" {
-            let command = url.host ?? ""
+            let command = Self.command(from: url) ?? ""
             DispatchQueue.main.async { self.onCommand?(command) }
             decisionHandler(.cancel)
             return
